@@ -1,10 +1,11 @@
-import { maxProcessConnections, type ProcessConnection, type ProcessConnections } from "../lib/authoring/process-connections";
+import { createProcessConnection, maxProcessConnections, type ProcessConnection, type ProcessConnections } from "../lib/authoring/process-connections";
 import type { ProcessStep } from "../lib/authoring/process-steps";
 
-export default function ProcessConnectionTable({ steps, connections, disabled, onChange }: {
+export default function ProcessConnectionTable({ steps, connections, disabled, edgeAnchor, onChange }: {
   steps: readonly ProcessStep[];
   connections: ProcessConnections;
   disabled: boolean;
+  edgeAnchor: (id: string) => string;
   onChange: (connections: ProcessConnections) => void;
 }) {
   function editEdge(id: string, change: Partial<ProcessConnection>) {
@@ -18,9 +19,7 @@ export default function ProcessConnectionTable({ steps, connections, disabled, o
   function addEdge() {
     const [from, to] = steps;
     if (!from || !to || connections.edges.length >= maxProcessConnections) return;
-    const edge: ProcessConnection = {
-      id: `connection-${crypto.randomUUID()}`, from: from.line, to: to.line, label: '', review: 'needs-review',
-    };
+    const edge = createProcessConnection(from.line, to.line);
     onChange({ ...connections, edges: [...connections.edges, edge] });
   }
 
@@ -31,7 +30,7 @@ export default function ProcessConnectionTable({ steps, connections, disabled, o
       <ol className="guided-process-connections">
         {connections.edges.map((edge, index) => (
           <li key={edge.id}>
-            <fieldset className="heading-form guided-process-fieldset">
+            <fieldset className="heading-form guided-process-fieldset" id={edgeAnchor(edge.id)} tabIndex={-1}>
               <legend>Connection {index + 1}</legend>
               {edge.review === 'needs-review' && <strong>Review connection</strong>}
               <label>From <select value={edge.from} onChange={event => editEdge(edge.id, { from: Number(event.target.value) })}>

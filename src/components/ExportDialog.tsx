@@ -17,6 +17,7 @@ import type { RenderResult, StudioDocument } from "../types";
 import type { Notify } from "../App";
 import {
   buildExportFrame,
+  publicDiagramOutline,
   downloadSvg,
   exportPng,
   pngDimensions,
@@ -31,7 +32,7 @@ import type { RenderTargetTable } from "../lib/authoring/project-render";
 import type { BriefingFormat, BriefingPage } from "../lib/briefing-export";
 import Modal from "./Modal";
 
-type Format = BriefingFormat | "png" | "svg" | "html" | "project" | "source";
+type Format = BriefingFormat | "png" | "svg" | "html" | "project" | "source" | "txt";
 const FORMATS = [
   ["png", FileImage, "PNG", "Still image for slides"],
   ["svg", Frame, "SVG", "Scalable vector artwork"],
@@ -39,6 +40,7 @@ const FORMATS = [
   ["pdf", FileText, "PDF", "Widescreen document"],
   ["pptx", Presentation, "PowerPoint", "Widescreen slide deck"],
   ["project", FileJson, "Project", "Editable source, style + scenes"],
+  ["txt", FileText, "Text outline", "Public diagram and scene descriptions"],
   ["source", Code2, "Mermaid", "Plain .mmd source"],
 ] as const;
 
@@ -87,6 +89,7 @@ export default function ExportDialog({
   const [success, setSuccess] = useState("");
   const report = notify ?? setSuccess;
   const briefing = format === "pdf" || format === "pptx";
+  const outline = format === "txt" ? publicDiagramOutline(document, presentation.scenes) : "";
   const scenePages = briefing && scope === "scenes" && !!presentation.scenes?.length;
   const visual = briefing || format === "png" || format === "svg" || format === "html";
   const sourceIssue = /[\uD800-\uDFFF]/u.test(document.source)
@@ -107,10 +110,10 @@ export default function ExportDialog({
   const size = frame ? pngDimensions(frame.width, frame.height, scale) : null;
   const pages = useMemo<BriefingPage[]>(() => {
     if (!frame || !briefing) return [];
-    if (!scenePages) return [{ title: document.title, svg: () => frame.svg }];
+    if (!scenePages) return [{ title: document.title, description: document.subtitle, svg: () => frame.svg }];
     const template = new DOMParser().parseFromString(frame.svg, "image/svg+xml").documentElement as unknown as SVGSVGElement;
-    return presentation.scenes!.map(scene => ({ title: scene.title, svg: () => sceneSnapshot(template, scene, presentation.targets) }));
-  }, [frame, briefing, scenePages, presentation.scenes, presentation.targets, document.title]);
+    return presentation.scenes!.map(scene => ({ title: scene.title, description: scene.publicDescription, svg: () => sceneSnapshot(template, scene, presentation.targets) }));
+  }, [frame, briefing, scenePages, presentation.scenes, presentation.targets, document.title, document.subtitle]);
   const currentPage = Math.min(pageIndex, Math.max(0, pages.length - 1));
   useEffect(() => {
     setPreviewError("");
@@ -135,7 +138,10 @@ export default function ExportDialog({
     setSuccess("");
     try {
       if (format === "project") onDownload();
-      else if (format === "source") {
+      else if (format === "txt") {
+        downloadText(outline, `${filename}.txt`, "text/plain;charset=utf-8");
+        report("Public text outline downloaded.");
+      } else if (format === "source") {
         if (sourceIssue) throw new Error(sourceIssue);
         downloadText(
           document.source,
@@ -213,7 +219,9 @@ export default function ExportDialog({
             {scenePages && <label>Preview scene<select value={currentPage} onChange={e => setPageIndex(Number(e.target.value))}>
               {pages.map((page, i) => <option key={i} value={i}>{i + 1}. {page.title}</option>)}
             </select></label>}
-            <p>16:9 widescreen · 1920 × 1080 artwork per page. {format === "pdf" ? "The PDF contains fixed page images." : "Each slide contains one movable picture."} Mermaid project files preserve editable objects. Private presenter notes stay out of the download.</p>
+            <p>16:9 widescreen · 1920 × 1080 artwork per page. {format === "pdf"
+              ? "The PDF contains fixed page images. Share the Text outline alongside it for selectable text."
+              : "Each slide contains one movable picture."} Mermaid project files preserve editable objects. Private presenter notes stay out of the download.</p>
           </>}
           {!briefing && <label>Output target<select value={target} onChange={event => { setTarget(event.target.value as typeof target); setIncludeFrame(true); }}>
             <option value="current">Current frame · native size</option>
@@ -341,6 +349,12 @@ export default function ExportDialog({
           </div>
         </div>
       )}
+      {format === "txt" && <>
+        <p className="muted-note">The outline uses your public subtitle and scene descriptions. Review branch labels, loops, scene focus, and any connector styling that changes how the diagram reads.</p>
+        {outline
+          ? <pre className="export-text-outline" aria-label="Public text outline preview">{outline}</pre>
+          : <p role="status">Add a subtitle or a public description in Storyboard to make a text outline.</p>}
+      </>}
       {format === "source" && sourceIssue && <p role="status">{sourceIssue}</p>}
       {error && (
         <p className="inline-error" role="alert">
@@ -360,7 +374,7 @@ export default function ExportDialog({
         </span>
         <button
           className="button primary"
-          disabled={busy || !!previewError || (visual && !valid) || (format === "source" && !!sourceIssue)}
+          disabled={busy || !!previewError || (visual && !valid) || (format === "source" && !!sourceIssue) || (format === "txt" && !outline)}
           onClick={download}
         >
           {busy ? (
@@ -370,7 +384,7 @@ export default function ExportDialog({
           )}
           {busy
             ? (briefing && progress ? `Preparing page ${progress} of ${pages.length}…` : "Preparing download…")
-            : `Download ${format === "project" ? "project" : format === "source" ? "MERMAID" : format.toUpperCase()}`}
+            : `Download ${format === "project" ? "project" : format === "source" ? "MERMAID" : format === "txt" ? "text outline" : format.toUpperCase()}`}
         </button>
       </div>
     </Modal>

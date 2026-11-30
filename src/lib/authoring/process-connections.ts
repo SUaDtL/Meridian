@@ -15,6 +15,18 @@ export type ProcessConnections = {
   edges: ProcessConnection[];
 };
 
+export type ProcessReviewTarget = { kind: 'edge'; id: string } | { kind: 'step'; line: number };
+
+export class ProcessReviewError extends Error {
+  constructor(message: string, readonly target: ProcessReviewTarget) {
+    super(message);
+  }
+}
+
+export function createProcessConnection(from: number, to: number): ProcessConnection {
+  return { id: `connection-${crypto.randomUUID()}`, from, to, label: '', review: 'needs-review' };
+}
+
 export const maxProcessConnections = 400;
 
 export function adjacentConnections(steps: readonly ProcessStep[]): ProcessConnection[] {
@@ -47,12 +59,19 @@ export function reviewedProcessGraph(steps: readonly ProcessStep[], connections?
   if (edges.length > maxProcessConnections) throw new Error('Use at most 400 process connections.');
   const outgoing = new Map<number, ProcessConnection[]>();
   for (const edge of edges) {
-    if (!labels.has(edge.from) || !labels.has(edge.to)) throw new Error('Choose a source and destination for every connection.');
+    const target: ProcessReviewTarget = { kind: 'edge', id: edge.id };
+    if (!labels.has(edge.from) || !labels.has(edge.to)) throw new ProcessReviewError('Choose a source and destination for every connection.', target);
     const from = labels.get(edge.from);
     const to = labels.get(edge.to);
-    if (edge.review === 'needs-review') throw new Error(`Keep or remove the connection from ${from} to ${to}.`);
-    if (terminal.has(edge.from)) throw new Error(`${from} is marked as an end and cannot connect to ${to}.`);
-    if (edge.label) encodeMermaidLabel(edge.label);
+    if (edge.review === 'needs-review') throw new ProcessReviewError(`Keep or remove the connection from ${from} to ${to}.`, target);
+    if (terminal.has(edge.from)) throw new ProcessReviewError(`${from} is marked as an end and cannot connect to ${to}.`, target);
+    if (edge.label) {
+      try { encodeMermaidLabel(edge.label); }
+      catch (reason) {
+        if (!(reason instanceof Error)) throw reason;
+        throw new ProcessReviewError(`Connection from ${from} to ${to}: ${reason.message}`, target);
+      }
+    }
     const sourceEdges = outgoing.get(edge.from) ?? [];
     sourceEdges.push(edge);
     outgoing.set(edge.from, sourceEdges);
@@ -64,10 +83,10 @@ export function reviewedProcessGraph(steps: readonly ProcessStep[], connections?
         const destinations = new Set(next.map(edge => edge.to));
         const branches = new Set(next.map(edge => edge.label.trim()));
         if (next.length < 2 || destinations.size !== next.length || branches.size !== next.length || branches.has('')) {
-          throw new Error(`Give ${label} at least two distinctly labeled branches to different destinations.`);
+          throw new ProcessReviewError(`Give ${label} at least two distinctly labeled branches to different destinations.`, { kind: 'step', line });
         }
       } else if (!next.length && !terminal.has(line)) {
-        throw new Error(`Give ${label} a continuation or mark it as an end.`);
+        throw new ProcessReviewError(`Give ${label} a continuation or mark it as an end.`, { kind: 'step', line });
       }
     }
   }

@@ -1,10 +1,12 @@
 import type { WorkspaceCommand } from "./command-search";
 
+export const nodeLabelSourceRequirement = "Use standalone node declarations in Mermaid source to edit labels with this command.";
+
 export const authoringCommands = {
   "insert-guided-systems": { id: "insert-guided-systems", title: "Insert systems diagram", category: "Diagram", synonyms: ["guided systems", "add systems"] },
   "insert-guided-process": { id: "insert-guided-process", title: "Insert process diagram", category: "Diagram", synonyms: ["guided process", "add process steps"] },
   "insert-guided-table": { id: "insert-guided-table", title: "Insert relationship table", category: "Diagram", synonyms: ["add CSV systems", "insert TSV"] },
-  "export-diagram": { id: "export-diagram", title: "Export diagram", category: "Export", synonyms: ["PNG", "SVG", "Mermaid"] },
+  "export-diagram": { id: "export-diagram", title: "Export diagram", category: "Export", synonyms: ["download", "presentation", "PNG", "SVG", "Mermaid"] },
   "external-assistant": { id: "external-assistant", title: "External assistant file exchange", category: "Advanced", synonyms: ["request file", "import AI proposal"] },
   "edit-heading": { id: "edit-heading", title: "Edit heading", category: "Project", synonyms: ["title", "rename project"] },
   "show-source": { id: "show-source", title: "Show Mermaid source", category: "Project", synonyms: ["open source", "code"] },

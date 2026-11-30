@@ -19,8 +19,7 @@ export default function ProjectManager({
   onOpen,
   onNew,
   onImport,
-  onDuplicate,
-  onDownload,
+  onManageCurrent,
   onRemove,
   onMigration,
   onCharts,
@@ -32,14 +31,22 @@ export default function ProjectManager({
   onOpen: (id: string) => void;
   onNew: () => void;
   onImport: () => void;
-  onDuplicate: () => void;
-  onDownload: () => void;
+  onManageCurrent: (item: ProjectListItem, action: "download" | "duplicate") => Promise<void>;
   onRemove: (id: string) => void;
   onMigration: () => void;
   onCharts: () => void;
   onClose: () => void;
 }) {
   const [search, setSearch] = useState("");
+  const [busy, setBusy] = useState(false);
+  const current = documents.find(project => project.id === activeId);
+  async function manageCurrent(action: "download" | "duplicate") {
+    if (!current || busy) return;
+    setBusy(true);
+    try { await onManageCurrent(current, action); }
+    finally { setBusy(false); }
+  }
+
   const [pending, setPending] = useState<string | null>(null);
   const sorted = useMemo(
     () => [...documents].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
@@ -55,15 +62,16 @@ export default function ProjectManager({
       title="Your projects"
       eyebrow="SAVED IN THIS BROWSER"
       wide
+      busy={busy}
       onClose={onClose}
     >
       <div className="project-toolbar">
         <p>Pick up where you left off.</p>
-        <button className="button secondary" onClick={onImport}>
+        <button className="button secondary" disabled={busy} onClick={onImport}>
           <Upload size={15} />
           Import
         </button>
-        <button className="button primary" onClick={onNew}>
+        <button className="button primary" disabled={busy} onClick={onNew}>
           <Plus size={16} />
           New diagram
         </button>
@@ -86,7 +94,7 @@ export default function ProjectManager({
             key={project.id}
             className={`project-row ${activeId === project.id ? "current" : ""}`}
           >
-            <button className="project-open" onClick={() => onOpen(project.id)}>
+            <button className="project-open" disabled={busy} onClick={() => onOpen(project.id)}>
               <ProjectThumbnail project={project} />
               <span>
                 <strong>{project.title || "Untitled diagram"}</strong>
@@ -101,7 +109,7 @@ export default function ProjectManager({
               </span>
             </button>
             {project.kind === "diagram" && <button
-              className="icon-button danger"
+              className="icon-button danger" disabled={busy}
               aria-label={`Delete ${project.title || "Untitled diagram"}`}
               onClick={() => setPending(project.id)}
             >
@@ -129,7 +137,7 @@ export default function ProjectManager({
             Keep it
           </button>
           <button
-            className="button danger-button"
+            className="button danger-button" disabled={busy}
             onClick={() => {
               onRemove(pending);
               setPending(null);
@@ -140,33 +148,32 @@ export default function ProjectManager({
         </div>
       )}
       <div className="project-modal-footer">
-        <button
+        {current?.kind !== "chart" && <button
           className="button quiet"
-          disabled={!activeId || !documents.some(project => project.kind === "diagram" && project.id === activeId)}
-          onClick={onDuplicate}
+          disabled={!current || busy}
+          onClick={() => void manageCurrent("duplicate")}
         >
           <Copy size={15} />
           Duplicate current
-        </button>
+        </button>}
         <button
           className="button quiet"
-          disabled={!activeId || !documents.some(project => project.kind === "diagram" && project.id === activeId)}
-          onClick={onDownload}
+          disabled={!current || busy}
+          onClick={() => void manageCurrent("download")}
         >
           <Download size={15} />
-          Download current
+          Download current backup
         </button>
         <span>{documents.length} saved projects</span>
       </div>
       <p className="muted-note">
-        Download .meridian.json projects for backups or to move between
-        browsers. Project files include your source, styling, and presentation
-        scenes.
+        Import a backup to open it as a separate project. Diagram backups include
+        Mermaid source, styles, scenes, and private presenter notes.
       </p>
-      <button className="button quiet" onClick={onMigration}>
+      <button className="button quiet" disabled={busy} onClick={onMigration}>
         Project migration and recovery
       </button>
-      <button className="button quiet" onClick={onCharts}>Chart projects</button>
+      <button className="button quiet" disabled={busy} onClick={onCharts}>Chart projects</button>
     </Modal>
   );
 }

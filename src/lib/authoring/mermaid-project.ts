@@ -1,6 +1,6 @@
 import type { StudioSettings } from '../../types';
 import type { DesignPresetId, ElementStyle } from '../../types/design';
-import type { StoryScene } from '../../types/storyboard';
+import type { StoryboardState } from '../../types/storyboard';
 import type { IdentityRecord } from './identities';
 
 export type SemanticRole =
@@ -49,7 +49,7 @@ export interface MermaidProjectV3 {
   };
   identity: { version: 1; elements: readonly IdentityRecord[]; orphans: OrphanAnnotation[] };
   roles: { elementId: string; role: SemanticRole }[];
-  storyboard: { version: 2; scenes: StoryScene[]; loop: boolean };
+  storyboard: Omit<StoryboardState, 'version'> & { version: 2 };
   componentInstances: {
     id: string;
     definitionId: string;

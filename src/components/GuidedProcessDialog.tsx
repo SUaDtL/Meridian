@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import Modal from "./Modal";
 import GuidedCheckpointTimes from "./GuidedCheckpointTimes";
 import GuidedAttachmentPicker, { emptyGuidedAttachment, GuidedAttachmentSummary, readyGuidedAttachment, type GuidedAttachmentTarget } from "./GuidedAttachmentPicker";
@@ -6,7 +6,7 @@ import type { GuidedAttachment } from "../lib/authoring/guided-systems-insertion
 import type { ReadyProposal } from "../lib/authoring/proposals";
 import ProcessConnectionTable from "./ProcessConnectionTable";
 import { prepareGuidedProcess, type ProcessStep } from "../lib/authoring/guided-process";
-import { markProcessDecision, type ProcessConnections } from "../lib/authoring/process-connections";
+import { createProcessConnection, markProcessDecision, maxProcessConnections, ProcessReviewError, type ProcessConnections, type ProcessReviewTarget } from "../lib/authoring/process-connections";
 import { AuthoringWorkerTimeout } from "../lib/authoring/authoring-worker";
 import { normalizeProcessInWorker } from "../lib/authoring/process-normalization";
 import { buildExportFrame } from "../lib/export";
@@ -51,6 +51,11 @@ export default function GuidedProcessDialog({ draft, onDraft, onCreated, onRelat
   const [busy, setBusy] = useState<"normalize" | "preview" | "save" | "checkpoint" | "discard">();
   const [normalization, setNormalization] = useState<"retry" | "narrow" | null>(null);
   const [error, setError] = useState("");
+  const [reviewTarget, setReviewTarget] = useState<ProcessReviewTarget>();
+  const branchToFocus = useRef<string | undefined>(undefined);
+  const id = useId();
+  const edgeAnchor = (edgeId: string) => `${id}-edge-${edgeId}`;
+  const stepAnchor = (line: number) => `${id}-step-${line}`;
   const [drafts, setDrafts] = useState<ProcessCheckpoint[]>([]);
   const [draftError, setDraftError] = useState("");
   const controller = useRef<AbortController | undefined>(undefined);
@@ -141,8 +146,22 @@ export default function GuidedProcessDialog({ draft, onDraft, onCreated, onRelat
     setStage("connections");
   }
 
+  function focusReviewTarget(target: ProcessReviewTarget) {
+    const field = document.getElementById(target.kind === "edge" ? edgeAnchor(target.id) : stepAnchor(target.line));
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({ block: "center" });
+  }
+
+  useEffect(() => {
+    const edgeId = branchToFocus.current;
+    if (!edgeId) return;
+    branchToFocus.current = undefined;
+    focusReviewTarget({ kind: "edge", id: edgeId });
+  }, [connections]);
+
   function editConnections(explicit: ProcessConnections) {
     setError("");
+    setReviewTarget(undefined);
     onDraft(current => ({ ...current, connections: explicit, unsaved: true }));
   }
 
@@ -173,6 +192,7 @@ export default function GuidedProcessDialog({ draft, onDraft, onCreated, onRelat
     controller.current = attempt;
     setBusy("preview");
     setError("");
+    setReviewTarget(undefined);
     try {
       const prepared: PreparedProcess & { proposal?: ReadyProposal } = target
         ? await target.prepare(steps, connections, readyGuidedAttachment(target.attachment), attempt.signal)
@@ -184,7 +204,10 @@ export default function GuidedProcessDialog({ draft, onDraft, onCreated, onRelat
       setReview({ document, proposal, url: URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })) });
       setStage("review");
     } catch (reason) {
-      if (!attempt.signal.aborted) setError(reason instanceof Error ? reason.message : "The diagram could not be previewed.");
+      if (!attempt.signal.aborted) {
+        setError(reason instanceof Error ? reason.message : "The diagram could not be previewed.");
+        if (reason instanceof ProcessReviewError) setReviewTarget(reason.target);
+      }
     } finally {
       if (!attempt.signal.aborted) setBusy(undefined);
       controller.current = undefined;
@@ -286,17 +309,34 @@ export default function GuidedProcessDialog({ draft, onDraft, onCreated, onRelat
         <>
           <p>{steps.length} steps · {connections?.edges.length ?? steps.length - 1} connections · {target ? target.title : "New project"}</p>
           <ol aria-label="Process steps" className="guided-process-connections">
-            {steps.map((step, index) => (
-              <li key={step.line}>
+            {steps.map((step, index) => {
+              const decision = connections?.decisions.includes(step.line);
+              const branches = connections && decision ? connections.edges.filter(edge => edge.from === step.line) : [];
+              const unused = decision ? steps.find(destination => destination.line !== step.line && !branches.some(edge => edge.to === destination.line)) : undefined;
+              return <li key={step.line} id={stepAnchor(step.line)} tabIndex={-1}>
                 <strong>{step.label}</strong>
                 {step.label !== step.original && <small>From line {step.line}: {step.original}</small>}
                 {!connections && steps[index + 1] && <span>Next: {steps[index + 1].label}</span>}
-                {connections?.decisions.includes(step.line) && <span>Decision</span>}
-                {stage === "connections" && steps.length >= 3 && !connections?.decisions.includes(step.line) && (
+                {decision && <span>Decision</span>}
+                {stage === "connections" && connections && decision && <div className="process-branches">
+                  {branches.map(edge => <button key={edge.id} className="button quiet"
+                    onClick={() => focusReviewTarget({ kind: "edge", id: edge.id })}>
+                    {edge.label || "Unlabeled branch"} → {steps.find(destination => destination.line === edge.to)?.label ?? "Choose destination"}
+                    {edge.review === "needs-review" && " · Review"}
+                  </button>)}
+                  <button className="button secondary" disabled={!!busy || !unused || connections.edges.length >= maxProcessConnections}
+                    onClick={() => {
+                      if (!unused) return;
+                      const edge = createProcessConnection(step.line, unused.line);
+                      branchToFocus.current = edge.id;
+                      editConnections({ ...connections, edges: [...connections.edges, edge] });
+                    }}>Add branch from {step.label}</button>
+                </div>}
+                {stage === "connections" && steps.length >= 3 && !decision && (
                   <button type="button" className="button quiet" disabled={!!busy}
                     onClick={() => editConnections(markProcessDecision(steps, connections, step.line))}>Make {step.label} a decision</button>
                 )}
-                {stage === "connections" && connections && !connections.decisions.includes(step.line) && (
+                {stage === "connections" && connections && !decision && (
                   <label className="check-label"><input type="checkbox" checked={connections.terminal.includes(step.line)} disabled={!!busy}
                     onChange={event => editConnections({ ...connections, terminal: event.target.checked
                       ? [...connections.terminal, step.line] : connections.terminal.filter(line => line !== step.line) })} /> Mark {step.label} as an end</label>
@@ -310,11 +350,11 @@ export default function GuidedProcessDialog({ draft, onDraft, onCreated, onRelat
                   </div>
                 )}
                 {stage === "review" && connections?.terminal.includes(step.line) && <span>End</span>}
-              </li>
-            ))}
+              </li>;
+            })}
           </ol>
           {connections && stage === "connections" && (
-            <ProcessConnectionTable steps={steps} connections={connections} disabled={!!busy} onChange={editConnections} />
+            <ProcessConnectionTable steps={steps} connections={connections} disabled={!!busy} edgeAnchor={edgeAnchor} onChange={editConnections} />
           )}
           {connections && stage === "review" && (
             <ol aria-label="Reviewed connections" className="guided-process-connections">
@@ -329,10 +369,16 @@ export default function GuidedProcessDialog({ draft, onDraft, onCreated, onRelat
       {stage === "connections" && target && <GuidedAttachmentPicker target={target} disabled={!!busy}
         draftNodes={draftNodes} />}
       {stage === "connections" && (
-        <div className="dialog-actions">
-          <button className="button quiet" disabled={!!busy} onClick={() => { setError(""); setStage("input"); }}>Back to steps</button>
-          {draft.unsaved && <button className="button" disabled={!!busy} onClick={() => void checkpoint(steps)}>Save draft</button>}
-          <button className="button primary" disabled={!!busy} onClick={() => void showReview()}>Preview process</button>
+        <div className="process-review-bar">
+          {error && <p role="alert">{error}</p>}
+          {error && reviewTarget && <button className="button secondary" onClick={() => focusReviewTarget(reviewTarget)}>
+            Go to {reviewTarget.kind === "edge" ? "connection" : "step"}
+          </button>}
+          <div className="dialog-actions">
+            <button className="button quiet" disabled={!!busy} onClick={() => { setError(""); setStage("input"); }}>Back to steps</button>
+            {draft.unsaved && <button className="button" disabled={!!busy} onClick={() => void checkpoint(steps)}>Save draft</button>}
+            <button className="button primary" disabled={!!busy} onClick={() => void showReview()}>Preview process</button>
+          </div>
         </div>
       )}
       {stage === "review" && review && (
@@ -344,7 +390,7 @@ export default function GuidedProcessDialog({ draft, onDraft, onCreated, onRelat
               onError={() => setError("The preview image could not be displayed.")} />
             <details><summary>Mermaid source</summary><pre>{review.document.source}</pre></details>
           </div>
-          <div className="dialog-actions">
+          <div className="dialog-actions process-review-bar">
             <button className="button quiet" disabled={!!busy} onClick={() => { setReview(undefined); setError(""); setStage("connections"); }}>Back to connections</button>
             <button className="button primary" disabled={!!busy || !imageReady} onClick={() => void create()}>{target ? "Insert process" : "Create process"}</button>
           </div>
@@ -359,7 +405,7 @@ export default function GuidedProcessDialog({ draft, onDraft, onCreated, onRelat
       {draftError && <p role="alert">{stage === "input" ? draftError : `Session-only draft. ${draftError}`}</p>}
       {draftError && stage !== "input" && draft.unsaved && steps.length > 0 && <button type="button"
         className="button quiet" disabled={!!busy} onClick={downloadDraft}>Download normalized draft</button>}
-      {error && <p role="alert">{error}</p>}
+      {error && stage !== "connections" && <p role="alert">{error}</p>}
     </Modal>
   );
 }

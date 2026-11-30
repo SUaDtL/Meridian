@@ -6,6 +6,7 @@ export interface StoryScene {
   id: string;
   title: string;
   notes?: string;
+  publicDescription?: string;
   /** Total scene time, including its entrance transition, in seconds. */
   duration: number;
   transition: number;
@@ -22,6 +23,7 @@ export interface StoryboardState {
   version: 1;
   scenes: StoryScene[];
   loop: boolean;
+  advance?: 'timed' | 'manual';
 }
 
 export interface StoryPlaybackState {

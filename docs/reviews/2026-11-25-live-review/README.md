@@ -53,17 +53,32 @@ F04 and F05 are design/capability items. They are not newly reproduced correctne
 
 ### Completion checklist
 
-- [ ] F07: All essential header controls and focus indicators remain visible at 390 × 844; pointer and keyboard can reach and complete export. Check surrounding breakpoints.
-- [ ] F03: Manual/Timed persistence or startup semantics are explicit and tested across reopening, arrow navigation, Pause/Play and scene end.
-- [ ] F01: Primary backup availability is clear. Verify the downloaded file and a separate import without changing unrelated projects.
-- [ ] F02: Unsupported Rename is gated before a context change; supported Rename, preview, apply and Undo continue to work.
-- [ ] F06: Export command results identify each purpose unambiguously.
-- [ ] F04: Repeat the exact four-step decision-and-loop journey and document the design disposition without weakening validation.
-- [ ] F05: Document the public text alternative and scene-description decision; keep private notes excluded from audience-facing exports while preserving them in editable project backups, and scope accessibility claims to actual viewer/AT checks.
-- [ ] Update this checklist with evidence, remaining gaps and the final disposition of every finding.
+- [x] F07. Reflow the header and verify the 390 × 844 export journey with pointer and keyboard.
+- [x] F03. Persist Manual and Timed per project and verify presentation startup and controls after reopening.
+- [x] F01. Make the primary backup available and verify a separate import with existing projects retained.
+- [x] F02. Gate unsupported Rename in place and verify supported Rename, Preview, Apply, and Undo.
+- [x] F06. Show one diagram export command and keep the direct HTML download identifiable.
+- [x] F04. Repeat the four-step decision and loop and verify that branch and end validation still protect the preview.
+- [x] F05. Carry author-written descriptions into audience exports and keep private notes in editable backups.
+
+## Implementation and verification
+
+The baseline was the Pages build from `136f03faddbf8ec365d88691cdfd9a107ce5cf10`, which adds only this handoff to `fc6d937b1c5641c667f6bf2f5ea3e44e52344adb`. The earlier PRs listed above predate the findings. Baseline and implementation checks used local production builds in headless Chromium 158 on Debian 13 with Node 24. The [focused browser regressions](../../../tests/browser/live-review.spec.ts) use synthetic fixtures in isolated contexts.
+
+| Finding | Baseline result | Implementation result |
+| --- | --- | --- |
+| F07 | Reproduced. Export extended from x378.59 to x460.61 at 390 × 844. | PASS. Header controls and focus clearance checked from 320 to 1600 CSS pixels. At 390 × 844, Tab and Enter completed a PNG download, and pointer input completed an SVG download. |
+| F03 | Reproduced. A fresh tab reopened as Timed and Present started playing. | PASS. The advance mode is stored in the editable project. Older projects open in Timed. Manual starts at scene one, and arrow keys change scenes. Timed starts playing, supports Pause and Play, and stops at the end. |
+| F01 | Reproduced. The main backup was disabled and Migration offered a v3 download. | PASS. The main manager downloads the current guided project and can duplicate it. A separate context imported the actual backup bytes and exported equivalent project data with a new ID and revision. Source, Unicode labels, connector count, styling, scene data, private notes, public description and advance mode survived. Its existing project remained visible. |
+| F02 | Reproduced. The first Rename changed the editor before showing the eligibility message. | PASS. The exact grouped fixture shows a disabled Rename with a source-form explanation before any context change. Repeated attempts retain the exact editor text. The guided fixture still supports keyboard Rename, Preview, Apply, and exact-source Undo. |
+| F06 | Reproduced. Export search returned two Export diagram entries. | PASS. Export search returns one Export diagram command and one separately named HTML presentation action. The diagram command opens the normal format picker. |
+| F04 | The original four-step process completed with the expected topology after resolving the edge and end checks. | PASS for the bounded interaction. The decision step shows its outgoing branches and an Add branch action. The preview footer stays reachable and validation can focus the affected step or connection. Pointer and keyboard journeys each resolved the three validation states and created the expected four edges. Participant usability testing remains NOT_RUN. |
+| F05 | The handoff documented the original export bytes and described the proposed capability. | PASS for the delivered formats. The authored subtitle and scene description produce a selectable UTF-8 outline and a readable description in offline HTML. The release fixture explicitly describes the feedback implied by the two arrowheads. PowerPoint picture alt text carries the scene description. The audience text, HTML and PowerPoint XML exclude the synthetic note, which remains in the editable backup. PDF stays image-based and can be shared alongside the outline. |
+
+The checked HTML ran from a local file in an offline browser context, including keyboard disclosure and scene navigation. SVG content was inspected in the completed narrow download. Native mobile devices, browser zoom, native Office and PDF viewers, screen-reader behavior, and accessibility conformance are NOT_RUN for this implementation. The original review's evidence and broader coverage limits remain in [REVIEW.md](REVIEW.md).
 
 ## Handoff verification
 
 The original evidence archive was recovered and its SHA-256, safe paths and all 112 manifest-listed file digests were verified before preparing this handoff. The original structured review matched its retained SHA-256. The full review contains the findings, fixture inputs and curated observation summaries needed for implementation; the original raw archive remains unchanged.
 
-This PR initially adds documentation for assignment. Product implementation and fresh product-test results belong in the agent's subsequent commits. Creating or merging these documents alone does not resolve the findings.
+The handoff commits preserve the dated review. The subsequent implementation commit records the product changes and fresh test evidence.
