@@ -854,6 +854,19 @@
   gap: 6px;
   min-height: 32px;
 }
+.process-branches { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.process-branches .button { white-space: normal; text-align: left; }
+.process-review-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: #142127;
+  border-top: 1px solid var(--border);
+  padding-block: .5rem;
+}
+.process-review-bar p { margin: 0 0 .5rem; }
+.process-review-bar .dialog-actions { margin-top: .35rem; }
+.guided-process-connections [tabindex="-1"]:focus { outline: 2px solid var(--mint); outline-offset: 3px; }
 .process-step-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1068,4 +1081,23 @@
 .restore-controls:hover, .restore-controls:focus-visible { opacity: 1; }
 .delivery-mode { color: inherit; background: #142127; border: 1px solid var(--border); border-radius: 5px; padding: .3rem; }
 
+/* Let the controls wrap as a group when the mobile header runs out of room. */
+@media (max-width: 800px) {
+  .studio .app-bar {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 8px;
+    row-gap: 6px;
+  }
+}
+
 .project-thumb { width: 100%; height: 100%; object-fit: contain; }
+
+.export-text-outline {
+  padding: .75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}

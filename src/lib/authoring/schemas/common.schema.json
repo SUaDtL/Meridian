@@ -726,6 +726,9 @@
         "version": {
           "const": 2
         },
+        "advance": {
+          "enum": ["timed", "manual"]
+        },
         "scenes": {
           "type": "array",
           "items": {
@@ -740,6 +743,10 @@
                 "maxLength": 120
               },
               "notes": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "publicDescription": {
                 "type": "string",
                 "maxLength": 2000
               },

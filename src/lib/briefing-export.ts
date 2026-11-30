@@ -3,6 +3,7 @@ import { drawSvgToCanvas } from "./export";
 export type BriefingFormat = "pdf" | "pptx";
 export interface BriefingPage {
   title: string;
+  description?: string;
   svg: () => string;
 }
 const width = 1920;
@@ -30,7 +31,11 @@ export async function briefingFile(format: BriefingFormat, title: string, pages:
         const image = await pdf.embedJpg(canvas.toDataURL("image/jpeg", .97));
         pdf.addPage([960, 540]).drawImage(image, { x: 0, y: 0, width: 960, height: 540 });
       } else if (deck) {
-        deck.addSlide().addImage({ data: canvas.toDataURL("image/png"), x: 0, y: 0, w: 40 / 3, h: 7.5, altText: page.title });
+        const description = page.description?.trim();
+        deck.addSlide().addImage({
+          data: canvas.toDataURL("image/png"), x: 0, y: 0, w: 40 / 3, h: 7.5,
+          altText: description ? `${page.title}. ${description}` : page.title,
+        });
       }
     } finally { canvas.width = canvas.height = 1; }
   }

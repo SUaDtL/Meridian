@@ -37,7 +37,8 @@ export function recentCommands(): string[] {
     const raw = localStorage.getItem(recentKey);
     if (!raw || raw.length > 1_024) return [];
     const ids: unknown = JSON.parse(raw);
-    return Array.isArray(ids) ? [...new Set(ids.filter(id => typeof id === 'string' && /^[a-z0-9-]{1,64}$/.test(id)))].slice(0, recentLimit) : [];
+    return Array.isArray(ids) ? [...new Set(ids.filter(id => typeof id === 'string' && /^[a-z0-9-]{1,64}$/.test(id))
+      .map(id => id === 'export' ? 'export-diagram' : id))].slice(0, recentLimit) : [];
   } catch {
     return [];
   }

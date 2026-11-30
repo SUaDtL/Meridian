@@ -46,6 +46,10 @@ const OpenApiImportDialog = lazy(() => import("./components/OpenApiImportDialog"
 const TerraformImportDialog = lazy(() => import("./components/TerraformImportDialog"));
 const SchemaImportDialog = lazy(() => import("./components/SchemaImportDialog"));
 type Dialog = "new" | "examples" | "projects" | "guide" | "recovery" | "migration" | "guided" | "guided-table" | "guided-systems" | "components" | "guided-chart" | "saved-charts" | "engineering-file" | "terraform-file" | "schema-file" | null;
+function copyTitle(title: string) {
+  return `${title.slice(0, 110).replace(/[\uD800-\uDBFF]$/, '') || "Untitled diagram"} copy`;
+}
+
 const emptyRelationshipTable: RelationshipTableDraft = { title: "", text: "", delimiter: ",", header: true };
 export type Notify = (
   message: string,
@@ -171,25 +175,43 @@ export default function App() {
   const downloadProject = useCallback(() => {
     const project = workspaceRef.current.document;
     if (!project) return;
-    downloadText(
-      serializeProject(project),
-      `${safeFilename(project.title)}.meridian.json`,
-    );
+    downloadText(serializeProject(project), `${safeFilename(project.title)}.meridian.json`);
     notify("Project downloaded with source, styling, and presentation scenes.");
   }, [notify]);
-  const duplicate = useCallback(() => {
-    const project = workspaceRef.current.document;
-    if (!project) return;
-    if (
-      addProject({
-        ...project,
-        id: createDocument().id,
-        title: `${project.title.slice(0, 110) || "Untitled diagram"} copy`,
-        updatedAt: new Date().toISOString(),
-      })
-    )
-      notify("Created and opened a separate copy.");
-  }, [addProject, notify]);
+
+  async function manageCurrentProject(item: ProjectListItem, action: "download" | "duplicate") {
+    try {
+      if (item.kind === "diagram") {
+        const project = workspaceRef.current.documents.find(doc => doc.id === item.id);
+        if (!project) throw new Error("This project is no longer available. Reopen Projects to refresh the list.");
+        if (action === "duplicate") {
+          if (!addProject({ ...project, id: createDocument().id, title: copyTitle(project.title), updatedAt: new Date().toISOString() })) return;
+        } else {
+          downloadText(serializeProject(project), `${safeFilename(project.title)}.meridian.json`);
+        }
+      } else {
+        const { openWorkspaceDatabase, readWorkspaceProject, saveWorkspaceProjectCopy } = await import("./lib/persistence/workspace-db");
+        const db = await openWorkspaceDatabase();
+        try {
+          const id = item.id.slice(item.kind.length + 1);
+          const stored = item.kind === "chart" ? await readWorkspaceProject(db, id, "chart") : await readWorkspaceProject(db, id);
+          if (!stored) throw new Error("This project is no longer available. Reopen Projects to refresh the list.");
+          const project = stored.document;
+          if (action === "duplicate" && project.documentKind === "mermaid") {
+            const copy = await saveWorkspaceProjectCopy(db, { ...project, title: copyTitle(project.title), updatedAt: new Date().toISOString() });
+            openAuthor(copy.id);
+          } else {
+            const text = project.documentKind === "chart" ? JSON.stringify(project) : serializeProject(project);
+            downloadText(text, `${safeFilename(project.title)}.meridian.json`);
+          }
+        } finally { db.close(); }
+      }
+      notify(action === "download" ? "Project backup downloaded." : "Created and opened a separate copy.");
+    } catch (reason) {
+      notify(reason instanceof Error ? reason.message : "The project action could not finish.", "error");
+    }
+  }
+
   const remove = useCallback(
     (id: string) => {
       const current = workspaceRef.current;
@@ -235,6 +257,7 @@ export default function App() {
           try {
             if (schema === "meridian/v3") {
               openAuthor((await importWorkspaceProject(db, text)).id);
+              notify("Imported as a separate project.");
             } else {
               const { parseChartProject } = await import("./lib/authoring/chart-project");
               const original = parseChartProject(text).project;
@@ -435,8 +458,7 @@ export default function App() {
                 onOpen={open}
                 onNew={showNew}
                 onImport={importClick}
-                onDuplicate={duplicate}
-                onDownload={downloadProject}
+                onManageCurrent={manageCurrentProject}
                 onRemove={remove}
                 onMigration={showMigration}
                 onCharts={() => { setChartId(undefined); setDialog("saved-charts"); }}

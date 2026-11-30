@@ -134,7 +134,7 @@ export async function migrateLegacyProject(
     identity: { version: 1, elements: registry, orphans },
     roles: [], componentInstances: [], provenance: [],
     storyboard: {
-      version: 2, loop: legacy.storyboard?.loop ?? false,
+      ...legacy.storyboard, version: 2, loop: legacy.storyboard?.loop ?? false,
       scenes: scenes.map(scene => ({
         ...scene,
         visible: scene.visible === null ? null : remap(scene.visible),

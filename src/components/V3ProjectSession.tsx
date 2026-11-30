@@ -1,4 +1,4 @@
-import { authoringCommands } from "../lib/authoring/command-catalog";
+import { authoringCommands, nodeLabelSourceRequirement } from "../lib/authoring/command-catalog";
 import { StudioWorkspace, type StudioNavigation } from "../Studio";
 import type { DocumentPatch } from "../lib/workspace";
 import type { StudioDocument } from "../types";
@@ -401,7 +401,7 @@ export default function V3ProjectSession({ id, onBack, onOpenCopy, navigation, i
   const editingUnavailable = busy ? "Wait for the current action to finish."
     : !targetTable || !flatFlowchart ? "Open a rendered flat flowchart with explicit node declarations." : undefined;
   const labelEditingUnavailable = busy ? "Wait for the current action to finish."
-    : !targetTable || !componentSourceSupported ? "Open a rendered flowchart with explicit node declarations." : undefined;
+    : !targetTable || !componentSourceSupported ? nodeLabelSourceRequirement : undefined;
 
   useEffect(() => {
     if ((navigation && !toolsOpen) || !project || busy || commandsOpen || outlineOpen || orphanReviewOpen || readabilityOpen || comparison || storyOpen || savedScenesOpen

@@ -58,7 +58,8 @@ import PanelSplitter, { usePanelWidth } from "./components/PanelSplitter";
 import Storyboard from "./components/Storyboard";
 import HeadingEditor from "./components/HeadingEditor";
 import { prepareHeadingProposal } from "./lib/authoring/proposals";
-import { authoringCommands } from "./lib/authoring/command-catalog";
+import { authoringCommands, nodeLabelSourceRequirement } from "./lib/authoring/command-catalog";
+import { componentSourceIssue } from "./lib/authoring/source-patches";
 import type { WorkspaceCommand } from "./lib/authoring/command-search";
 import { useDiagram } from "./hooks/useDiagram";
 import { createDesign } from "./lib/design";
@@ -154,7 +155,8 @@ export function StudioWorkspace({
     stageDocument.settings.background, stageDocument.settings.ambient]);
   const { patch, settings, undo, redo, undoLabel, redoLabel } = workspace;
   const [tab, setTab] = useState<WorkspaceTab>("canvas");
-  const [manual, setManual] = useState(false);
+  const story = doc.storyboard;
+  const manual = story?.advance === "manual";
   const [cleanAudience, setCleanAudience] = useState(false);
   const presentationFullscreen = useRef(false);
   const [present, setPresent] = useState(false);
@@ -525,6 +527,11 @@ export function StudioWorkspace({
       : stale
         ? "Render the current diagram to preview scenes."
         : undefined;
+  const currentFlowchart = !!result?.diagramType.startsWith("flowchart") && !stale && !error;
+  const renameSourceSupported = useMemo(
+    () => !onAuthoring || !currentFlowchart || !componentSourceIssue(doc.source),
+    [onAuthoring, currentFlowchart, doc.source],
+  );
   const commands: WorkspaceCommand[] = [
     { id: "source-workspace", title: "Source-focused workspace", category: "Workspace", run: () => { sourcePanel.resize("wide"); setInspectorVisible(false); showSource(); } },
     { id: "canvas-workspace", title: "Canvas-focused workspace", category: "Workspace", run: () => { setSourceVisible(false); setInspectorVisible(false); showCanvas(); } },
@@ -543,15 +550,16 @@ export function StudioWorkspace({
       unavailable: !result || stale || error ? "Render a valid diagram before presenting." : undefined, run: beginPresentation },
     { id: "undo", title: "Undo", category: "History", shortcut: "Ctrl/⌘ Z", unavailable: undoLabel ? undefined : "There are no changes to undo.", run: undo },
     { id: "redo", title: "Redo", category: "History", shortcut: "Ctrl/⌘ Shift Z", unavailable: redoLabel ? undefined : "There are no changes to redo.", run: redo },
-    { id: "export", title: "Export diagram", category: "Export", synonyms: ["download", "presentation", "png", "svg"], run: openExport },
+    { ...authoringCommands["export-diagram"], run: openExport },
     { id: "download-project", title: "Download project", category: "Export", synonyms: ["backup", "save project"], shortcut: "Ctrl/⌘ S", run: onDownload },
   ];
   const commandMap = new Map(commands.map(command => [command.id, command]));
   if (onAuthoring) for (const command of Object.values(authoringCommands)) {
-    if (!commandMap.has(command.id) && !["download-project", "export-diagram", "download-presentation"].includes(command.id)) {
-      commandMap.set(command.id, { ...command, unavailable: !result?.diagramType.startsWith("flowchart") || stale || error
-        ? "Render a current flowchart to use this authoring command." : undefined, run: () => onAuthoring(command.id) });
-    }
+    if (commandMap.has(command.id) || command.id === "download-presentation") continue;
+    const unavailable = !currentFlowchart ? "Render a current flowchart to use this authoring command."
+      : command.id === "rename-node" && (!renameSourceSupported || !result?.nodes.length)
+        ? nodeLabelSourceRequirement : undefined;
+    commandMap.set(command.id, { ...command, unavailable, run: () => onAuthoring(command.id) });
   }
   for (const command of extraCommands) {
     if (!commandMap.has(command.id)) commandMap.set(command.id, command);
@@ -630,8 +638,11 @@ export function StudioWorkspace({
                 <GalleryHorizontalEnd size={16} />
                 <span>Examples</span>
               </button>
-              {!!doc.storyboard?.scenes.length && <select className="delivery-mode" aria-label="Presentation advance" value={manual ? "manual" : "auto"}
-                onChange={event => setManual(event.target.value === "manual")}><option value="auto">Timed</option><option value="manual">Manual</option></select>}
+              {!!story?.scenes.length && <select className="delivery-mode" aria-label="Presentation advance" title="Advance mode is saved with this project"
+                value={manual ? "manual" : "auto"}
+                onChange={event => patch({ storyboard: { ...story, advance: event.target.value === "manual" ? "manual" : "timed" } }, "Change presentation advance")}>
+                <option value="auto">Timed</option><option value="manual">Manual</option>
+              </select>}
               <button
                 className="button quiet present-top"
                 onClick={beginPresentation}
