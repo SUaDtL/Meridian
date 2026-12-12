@@ -63,6 +63,9 @@ export default function PanelSplitter({ side, preference }: { side: Side; prefer
     onKeyDown={e => {
       if (e.key === "Home") { e.preventDefault(); preference.resize("auto"); return; }
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-      e.preventDefault(); preference.resize(actual + direction * (e.key === "ArrowRight" ? 16 : -16));
+      e.preventDefault();
+      // Key repeats can arrive before ResizeObserver reports the previous step.
+      const width = e.currentTarget.parentElement!.getBoundingClientRect().width;
+      preference.resize(width + direction * (e.key === "ArrowRight" ? 16 : -16));
     }} />;
 }

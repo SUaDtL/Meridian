@@ -27,6 +27,8 @@ test('compares a design recipe, preserves source and overrides, and undoes the a
   await live.getByRole('button', { name: 'Explore designs', exact: true }).click();
   const designs = page.getByRole('dialog', { name: 'Explore designs' });
   const choices = designs.getByRole('group', { name: 'Design recipes' });
+  const comparison = designs.getByRole('group', { name: 'Comparison view' });
+  await expect(comparison).toHaveCount(0, { timeout: 1200 });
   await expect(choices.getByRole('button')).toHaveCount(3);
   await choices.getByRole('button', { name: /Presentation/ }).click();
   const apply = designs.getByRole('button', { name: 'Apply Presentation', exact: true });
@@ -34,7 +36,8 @@ test('compares a design recipe, preserves source and overrides, and undoes the a
   await designs.getByRole('button', { name: 'Preview Presentation', exact: true }).click();
   await expect(designs.getByRole('img', { name: 'Proposed Presentation design' })).toBeVisible();
   await expect(designs.getByRole('list', { name: 'Design changes' })).toContainText('Frame · auto → 16:9');
-  await designs.getByRole('button', { name: 'Current', exact: true }).click();
+  await expect(comparison).toBeVisible();
+  await comparison.getByRole('button', { name: 'Current', exact: true }).click();
   await expect(designs.getByRole('img', { name: 'Current diagram design' })).toBeVisible();
   await designs.getByRole('button', { name: 'Proposed', exact: true }).click();
   await apply.click();
@@ -419,7 +422,7 @@ test('reviews larger selected labels and discloses measured movement outside the
   await apply.click();
   await expect(live.getByText('Saved in this browser.')).toBeVisible();
   const edited = await downloadProject(page, live);
-  const ids = new Map(original.identity.elements.map((item: { id: string; binding: { sourceId: string } }) =>
+  const ids = new Map<string, string>(original.identity.elements.map((item: { id: string; binding: { sourceId: string } }) =>
     [item.binding.sourceId, item.id] as const));
   expect(edited.design.recipeElements[ids.get('A')!].style.fontSize).toBe(22);
   expect(edited.design.recipeElements[ids.get('B')!]).toBeUndefined();
@@ -567,10 +570,10 @@ test('applies a reviewed Decision diamond only within the selected recipe scope'
   } finally { await offline.close(); }
 
   await live.getByRole('button', { name: 'Export diagram', exact: true }).click();
-  const exportDialog = page.getByRole('dialog', { name: 'Take your diagram with you.' });
+  const exportDialog = page.getByRole('dialog', { name: 'Export diagram' });
   await exportDialog.getByRole('button', { name: /Mermaid/ }).click();
   const [sourceFile] = await Promise.all([
-    page.waitForEvent('download'), exportDialog.getByRole('button', { name: 'Download MERMAID', exact: true }).click(),
+    page.waitForEvent('download'), exportDialog.getByRole('button', { name: 'Download Mermaid', exact: true }).click(),
   ]);
   const sourcePath = await sourceFile.path();
   if (!sourcePath) throw new Error('Missing Mermaid source download.');

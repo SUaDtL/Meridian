@@ -230,6 +230,13 @@ export default function ReadabilityDialog({ frame, targets, token, editor, canva
   }
 
   const connectorFix = fix?.preview.kind === "connector";
+  const pixels = (value: number) => Number.isFinite(value) ? value : "—";
+  const dimensions = profile.height === undefined
+    ? `${pixels(profile.width)} CSS pixels allocated · Fits width`
+    : `${pixels(profile.width)} × ${pixels(profile.height)} CSS pixels`;
+  const padding = `${pixels(profile.padding)} pixels of padding`;
+  const measurement = profile.height === undefined ? dimensions
+    : mode === "custom" ? `${dimensions} · ${padding}` : padding;
   return (
     <><Modal title="Check readability" wide onClose={onClose}>
       <div className="heading-form">
@@ -246,9 +253,10 @@ export default function ReadabilityDialog({ frame, targets, token, editor, canva
             <input type="number" min={field === "padding" ? 0 : 100} max={8192} step={1} value={Number.isFinite(custom[field]) ? custom[field] : ""} disabled={busy}
               onChange={event => changeViewing({ custom: { ...custom, [field]: event.target.valueAsNumber } })} /></label>
         ))}
-        <p>{profile.height === undefined
-          ? `${Number.isFinite(profile.width) ? profile.width : "—"} CSS pixels allocated · Fits width`
-          : `${profile.width} × ${profile.height} CSS pixels · ${profile.padding} pixels of padding`} · Project revision {token.revision}</p>
+        <details className="viewing-details" key={mode}>
+          <summary>{mode === "canvas" || mode === "presentation" ? dimensions : "Measurement details"}</summary>
+          <p>{measurement} · Project revision {token.revision}</p>
+        </details>
         <div className="dialog-actions"><button ref={checkButton} className="button primary" disabled={busy || retry === "narrow"} onClick={() => void check()}>
           {retry === "once" ? "Retry for five seconds" : "Check diagram"}
         </button>{busy && <button className="button quiet" type="button" onClick={cancel}>

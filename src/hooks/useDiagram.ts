@@ -3,6 +3,8 @@ import type { RenderResult, StudioDocument } from "../types";
 import { normalizeSource } from "../lib/storage";
 import { renderDiagram, renderFingerprint } from "../lib/render";
 
+const editDelay = 280;
+
 export function useDiagram(document: StudioDocument) {
   const [result, setResult] = useState<RenderResult | null>(null);
   const [renderedDocument, setRenderedDocument] =
@@ -36,12 +38,16 @@ export function useDiagram(document: StudioDocument) {
     const manual = previousRequest.current !== request;
     previousRequest.current = request;
     if (blank) {
-      setResult(null);
-      setRenderedDocument(null);
       setError("");
       setRendering(false);
       setCompleted(fingerprint);
-      return;
+      // A replacement can arrive as a deletion followed by an insertion.
+      // Hide the old drawing immediately, then forget it once the edit settles.
+      const clear = window.setTimeout(() => {
+        setResult(null);
+        setRenderedDocument(null);
+      }, editDelay);
+      return () => window.clearTimeout(clear);
     }
     if (!live && !manual) {
       setRendering(false);
@@ -76,7 +82,7 @@ export function useDiagram(document: StudioDocument) {
           if (!controller.signal.aborted) setRendering(false);
         }
       },
-      manual ? 0 : 280,
+      manual ? 0 : editDelay,
     );
     return () => {
       window.clearTimeout(timer);
@@ -109,7 +115,7 @@ export function useDiagram(document: StudioDocument) {
     [stale, renderedDocument, document],
   );
   return {
-    result,
+    result: blank ? null : result,
     error,
     rendering,
     live,

@@ -4,14 +4,14 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 const fixtures = [
   {
     adapter: 'JSON Schema', entry: 'Import JSON Schema', dialog: 'JSON Schema relationships', choose: 'JSON Schema files',
-    read: 'Read schema facts', preview: 'Preview schema diagram', create: 'Create schema project',
+    read: 'Review schemas', preview: 'Preview schema diagram', create: 'Create schema project',
     proposed: 'Proposed JSON Schema diagram', title: 'JSON Schema relationships', first: 'previous-record', second: 'current-record',
     provenance: '/properties/current-record',
     body: (name: string) => ({ type: 'object', properties: { [name]: { type: 'string' } } }),
   },
   {
     adapter: 'Terraform', entry: 'Import Terraform JSON', dialog: 'Terraform inventory', choose: 'Terraform JSON file',
-    read: 'Read Terraform facts', preview: 'Preview inventory', create: 'Create inventory project',
+    read: 'Review resources', preview: 'Preview inventory', create: 'Create inventory project',
     proposed: 'Proposed Terraform inventory', title: 'Terraform planned resource inventory', first: 'aws_a.previous', second: 'aws_a.current',
     provenance: '/planned_values/root_module/resources/0',
     body: (name: string) => ({ format_version: '1.1', planned_values: { root_module: { resources: [{ address: name }] } } }),

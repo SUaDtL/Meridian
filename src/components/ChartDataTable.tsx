@@ -62,9 +62,8 @@ function Table({ data }: { data: ReadableTable }) {
   const active = rows.slice(start, start + pageSize);
   const focusIndex = Math.min(activeRow, active.length - 1);
   return <section className="chart-data-panel" aria-label={data.name}>
-    <label>Find a value in {data.name.toLowerCase()}
-      <input value={query} maxLength={200} onChange={event => { setQuery(event.target.value); setPage(0); setFocused(""); setActiveRow(0); }} />
-    </label>
+    <input type="search" aria-label={`Find a value in ${data.name.toLowerCase()}`} placeholder="Find a value"
+      value={query} maxLength={200} onChange={event => { setQuery(event.target.value); setPage(0); setFocused(""); setActiveRow(0); }} />
     <details className="chart-table-columns">
       <summary>Choose columns</summary>
       <fieldset>
@@ -80,10 +79,12 @@ function Table({ data }: { data: ReadableTable }) {
         </label>)}
       </fieldset>
     </details>
-    <p role="status">{rows.length ? `Rows ${start + 1}–${start + active.length} of ${rows.length}` : "No matching rows."}{focused && `. ${focused}`}</p>
+    <p role="status" className={!term && rows.length > 0 && rows.length <= pageSize ? "sr-only" : undefined}>
+      {rows.length ? `Rows ${start + 1}–${start + active.length} of ${rows.length}` : "No matching rows."}{focused && <span className="sr-only">. {focused}</span>}
+    </p>
     <div className="chart-table-scroll" tabIndex={0} aria-label={`${data.name} table`}>
       <table ref={table}>
-        <caption>{data.name}</caption>
+        <caption className="sr-only">{data.name}</caption>
         <thead><tr>{data.headings.map((heading, index) => !hidden.has(index) && <th key={index} scope="col">{heading}</th>)}</tr></thead>
         <tbody>{active.map(({ id, values }, index) => <tr key={id} tabIndex={index === focusIndex ? 0 : -1}
           onFocus={() => { setActiveRow(index); setFocused(`Focused row ${start + index + 1}, ${values[0]}.`); }}
@@ -100,11 +101,11 @@ function Table({ data }: { data: ReadableTable }) {
         </tr>)}</tbody>
       </table>
     </div>
-    <div className="dialog-actions">
+    {rows.length > pageSize && <div className="dialog-actions">
       <button type="button" className="button quiet" disabled={!currentPage} onClick={() => { setPage(currentPage - 1); setFocused(""); setActiveRow(0); }}>Previous rows</button>
       <button type="button" className="button quiet" disabled={start + pageSize >= rows.length}
         onClick={() => { setPage(currentPage + 1); setFocused(""); setActiveRow(0); }}>Next rows</button>
-    </div>
+    </div>}
   </section>;
 }
 

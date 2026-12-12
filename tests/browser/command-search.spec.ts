@@ -82,7 +82,7 @@ test.describe('command search on touch', () => {
     const palette = page.getByRole('dialog', { name: 'Commands' });
     await palette.getByRole('combobox').fill('export');
     await palette.getByRole('option', { name: /Export diagram/ }).tap();
-    await expect(page.getByRole('dialog', { name: 'Take your diagram with you.' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Export diagram' })).toBeVisible();
     await expect(palette).toHaveCount(0);
   });
 });

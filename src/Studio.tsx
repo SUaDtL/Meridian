@@ -11,7 +11,6 @@ import {
 } from "react";
 import {
   ArrowDownToLine,
-  BookOpen,
   Check,
   ChevronDown,
   CircleAlert,
@@ -36,7 +35,6 @@ import {
   Scan,
   Search,
   Settings2,
-  ShieldCheck,
   SkipBack,
   SkipForward,
   Square,
@@ -154,7 +152,12 @@ export function StudioWorkspace({
     stageDocument.settings.padding, stageDocument.settings.frame, stageDocument.settings.showTitle, stageDocument.settings.showBrand,
     stageDocument.settings.background, stageDocument.settings.ambient]);
   const { patch, settings, undo, redo, undoLabel, redoLabel } = workspace;
-  const [tab, setTab] = useState<WorkspaceTab>("canvas");
+  const [compact, setCompact] = useState(
+    () => window.matchMedia("(max-width: 800px)").matches,
+  );
+  const [tab, setTab] = useState<WorkspaceTab>(() =>
+    compact && blank && !native ? "source" : "canvas",
+  );
   const story = doc.storyboard;
   const manual = story?.advance === "manual";
   const [cleanAudience, setCleanAudience] = useState(false);
@@ -164,7 +167,9 @@ export function StudioWorkspace({
   const inspectorPanel = usePanelWidth("inspector");
   const [sourceVisible, setSourceVisible] = useState(() => panelVisible("source"));
   const [jumpLine, setJumpLine] = useState<number>();
-  const [focusRequest, setFocusRequest] = useState(0);
+  const [focusRequest, setFocusRequest] = useState(() =>
+    blank && !native && sourceVisible && !compact ? 1 : 0,
+  );
   const [inspectorVisible, setInspectorVisible] = useState(() => panelVisible("inspector"));
   useEffect(() => {
     try { localStorage.setItem("meridian:visible:source", String(sourceVisible)); localStorage.setItem("meridian:visible:inspector", String(inspectorVisible)); } catch { /* session only */ }
@@ -187,9 +192,6 @@ export function StudioWorkspace({
   const [selectionRequest, setSelectionRequest] = useState(0);
   const [fitRequest, setFitRequest] = useState(0);
   const [motionPaused, setMotionPaused] = useState(false);
-  const [compact, setCompact] = useState(
-    () => window.matchMedia("(max-width: 800px)").matches,
-  );
   const [reducedMotion, setReducedMotion] = useState(
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
@@ -420,7 +422,6 @@ export function StudioWorkspace({
       },
       "Reset styling",
     );
-    notify("Style reset. Use Undo to restore your previous appearance.");
   };
 
   useEffect(() => {
@@ -566,6 +567,11 @@ export function StudioWorkspace({
   }
   return (
     <div
+      onClickCapture={event => {
+        // WebKit leaves focus on the page after a pointer click. Give the dialog a return target.
+        if (event.target instanceof Element)
+          event.target.closest<HTMLButtonElement>('button[aria-haspopup="dialog"]')?.focus({ preventScroll: true });
+      }}
       className={`studio ${present ? "is-presenting" : ""} ${sourceVisible ? "" : "source-hidden"} ${inspectorVisible ? "" : "inspector-hidden"}`}
     >
       {!present && (
@@ -589,6 +595,7 @@ export function StudioWorkspace({
                 className="button quiet"
                 onClick={onProjects}
                 aria-label="Open projects"
+                aria-haspopup="dialog"
               >
                 <FolderOpen size={16} />
                 <span>Projects</span>
@@ -597,7 +604,7 @@ export function StudioWorkspace({
             </nav>
             <div
               className="saved-state"
-              title="Saved in this browser. Download a project for a portable backup."
+              title={workspace.autosave && workspace.saveState === "saved" ? "Saved in this browser" : undefined}
               aria-live="polite"
             >
               {workspace.saveState === "saving" ? (
@@ -618,7 +625,7 @@ export function StudioWorkspace({
               </span>
             </div>
             <div className="app-actions">
-              <button className="button quiet commands-top" aria-label="Commands" aria-keyshortcuts="Control+K Meta+K"
+              <button className="button quiet commands-top" aria-label="Commands" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"
                 title="Commands (Ctrl/⌘ K)" onClick={() => setCommandsOpen(true)}>
                 <Search size={16} /><span>Commands</span>
               </button>
@@ -626,6 +633,7 @@ export function StudioWorkspace({
                 className="button quiet new-top"
                 onClick={onNew}
                 aria-label="New diagram"
+                aria-haspopup="dialog"
               >
                 <FilePlus2 size={16} />
                 <span>New</span>
@@ -634,6 +642,7 @@ export function StudioWorkspace({
                 className="button quiet examples-top"
                 onClick={onExamples}
                 aria-label="Examples"
+                aria-haspopup="dialog"
               >
                 <GalleryHorizontalEnd size={16} />
                 <span>Examples</span>
@@ -659,6 +668,7 @@ export function StudioWorkspace({
               </button>
               <button
                 className="button primary export-top"
+                aria-haspopup="dialog"
                 onClick={openExport}
               >
                 <ArrowDownToLine size={16} />
@@ -686,6 +696,7 @@ export function StudioWorkspace({
                 className="heading-button"
                 onClick={editTitle}
                 aria-label="Edit heading"
+                aria-haspopup="dialog"
                 title="Edit title and subtitle"
               >
                 <strong>{doc.title || "Untitled diagram"}</strong>
@@ -693,7 +704,7 @@ export function StudioWorkspace({
               </button>
             </div>
             <div className="workspace-tools">
-              {native && <button className="button quiet" onClick={native.tools}>Authoring tools</button>}
+              {native && <button className="button quiet" aria-haspopup="dialog" onClick={native.tools}>Authoring tools</button>}
               <div
                 className="history-controls"
                 role="group"
@@ -730,6 +741,7 @@ export function StudioWorkspace({
                 className="icon-button"
                 onClick={onGuide}
                 aria-label="Open guide"
+                aria-haspopup="dialog"
                 title="Guide & shortcuts"
               >
                 <HelpCircle size={17} />
@@ -768,8 +780,7 @@ export function StudioWorkspace({
                   {sourcePanel.width === "wide" ? "Auto width" : "Widen editor"}
                 </button>}
               </div>
-              <button
-                hidden={!!native}
+              {!native && <button
                 className={`live-button ${live ? "on" : ""}`}
                 onClick={() => setLive((value) => !value)}
                 aria-pressed={live}
@@ -777,18 +788,7 @@ export function StudioWorkspace({
               >
                 <span />
                 {live ? "Live" : "Paused"}
-              </button>
-            </div>
-            <div className="source-intro">
-              <p>
-                {blank
-                  ? "Paste Mermaid here to begin."
-                  : "Mermaid source"}
-              </p>
-              <button onClick={onGuide}>
-                Syntax guide
-                <BookOpen size={12} />
-              </button>
+              </button>}
             </div>
             <div className="editor-wrap">
               <Suspense
@@ -824,11 +824,7 @@ export function StudioWorkspace({
                 {repair && <div><p>Proposed line {repair.line}</p><code>{repair.after}</code>
                   <button onClick={() => changeSource(doc.source.slice(0,repair.insertAt) + "]" + doc.source.slice(repair.insertAt))}>Apply bracket fix</button></div>}
                 <details><summary>Renderer details</summary><pre>{error}</pre></details>
-                <p>
-                  {result
-                    ? "Your last valid diagram stays on the canvas."
-                    : "Your source is safe. Fix the error to render it."}
-                </p>
+                {compact && result && <p>The canvas shows the last valid diagram.</p>}
               </section>
             )}
             <div className="source-actions">
@@ -849,6 +845,15 @@ export function StudioWorkspace({
                 <Upload size={14} />
                 <span>Import</span>
               </button>
+              <span className="source-stats">
+                {sourceLines} {sourceLines === 1 ? "line" : "lines"}
+                {result && !stale && !error && (
+                  <span> · {result.diagramType.replace(/-v\d+$/i, "").replace(/[-_]/g, " ")}
+                    {result.nodes.length > 0 && ` · ${result.nodes.length} ${result.nodes.length === 1 ? "node" : "nodes"}`}
+                    {result.edgeCount > 0 && ` · ${result.edgeCount} ${result.edgeCount === 1 ? "connection" : "connections"}`}
+                  </span>
+                )}
+              </span>
               <button
                 className="icon-button"
                 aria-label="Render now"
@@ -859,12 +864,6 @@ export function StudioWorkspace({
                 <RefreshCw size={14} className={rendering ? "spin" : ""} />
               </button>
             </div>
-            <div className="source-footer">
-              <span>{sourceLines} lines</span>
-              <span>
-                <kbd>⌘ / Ctrl</kbd> <kbd>↵</kbd> render
-              </span>
-            </div>
           </aside>
         )}
         <section
@@ -874,16 +873,7 @@ export function StudioWorkspace({
         >
           {blank ? (
             <div className="empty-canvas">
-              <span className="empty-canvas-icon">
-                <FilePlus2 size={28} />
-              </span>
-              <span className="eyebrow">A FRESH START</span>
-              <h1>Your canvas is ready.</h1>
-              <p>
-                Write or paste Mermaid in the source editor.
-                <br />
-                Your diagram will appear here as you work.
-              </p>
+              <h1>Blank diagram</h1>
               <div>
                 <button className="button primary" onClick={showSource}>
                   <Code2 size={16} />
@@ -893,10 +883,6 @@ export function StudioWorkspace({
                   Browse examples
                 </button>
               </div>
-              <button className="empty-guide" onClick={onGuide}>
-                New to Mermaid? Open the quick guide
-                <BookOpen size={14} />
-              </button>
             </div>
           ) : (
             <>
@@ -943,7 +929,7 @@ export function StudioWorkspace({
                       {result
                         ? "Showing last valid diagram"
                         : "Source needs a correction"}
-                      <button onClick={showSource}>Open source</button>
+                      {(compact || !sourceVisible) && <button onClick={showSource}>Open source</button>}
                     </>
                   ) : (
                     <>
@@ -984,7 +970,7 @@ export function StudioWorkspace({
             }
           >
             <PanelSplitter side="inspector" preference={inspectorPanel} />
-            <div
+            {!compact && <div
               className="inspector-mode"
               role="group"
               aria-label="Inspector mode"
@@ -1004,9 +990,9 @@ export function StudioWorkspace({
                 aria-label="Storyboard"
               >
                 <Clapperboard size={15} />
-                Storyboard<span>{doc.storyboard?.scenes.length || 0}</span>
+                Storyboard
               </button>
-            </div>
+            </div>}
             {inspectorMode === "story" ? (
               <Storyboard
                 key={doc.id}
@@ -1022,75 +1008,33 @@ export function StudioWorkspace({
                 onShowCanvas={showCanvas}
               />
             ) : (
-              <>
-                <div className="panel-heading">
-                  <div>
-                    <Settings2 size={16} />
-                    <strong>Make it yours</strong>
-                  </div>
-                  <button
-                    className="icon-button"
-                    onClick={resetStyle}
-                    title="Reset all styling (can be undone)"
-                    aria-label="Reset all styling"
-                  >
-                    <RotateCcw size={15} />
-                  </button>
-                </div>
-                <MemoInspector
-                  document={doc}
-                  result={result}
-                  onSettings={settings}
-                  onDocument={changeDocument}
-                  onDesign={changeDesign}
-                  selectionRevision={selectionRevision}
-                  selectedElement={selectedElement}
-                  selectedNode={selectedNode}
-                  onSelectElement={key => { selectElement(key); if (key) setSelectionRequest(count => count + 1); }}
-                  onAccent={changeAccent}
-                  onClearSelection={clearSelection}
-                  onReplay={replay}
-                  reducedMotion={reducedMotion}
-                  onEditHeading={editTitle}
-                />
-              </>
+              <MemoInspector
+                onResetStyle={resetStyle}
+                document={doc}
+                result={result}
+                onSettings={settings}
+                onDocument={changeDocument}
+                onDesign={changeDesign}
+                selectionRevision={selectionRevision}
+                selectedElement={selectedElement}
+                selectedNode={selectedNode}
+                onSelectElement={key => { selectElement(key); if (key) setSelectionRequest(count => count + 1); }}
+                onAccent={changeAccent}
+                onClearSelection={clearSelection}
+                onReplay={replay}
+                reducedMotion={reducedMotion}
+                onEditHeading={editTitle}
+              />
             )}
           </aside>
         )}
       </main>
-      {!present && inspectorMode === "story" && inspectorVisible && stageFrame.template && !!doc.storyboard?.scenes.length &&
+      {!present && inspectorMode === "story" && inspectorVisible && stageFrame.template && (doc.storyboard?.scenes.length ?? 0) > 1 &&
         <SceneFilmstrip doc={doc} template={stageFrame.template} selected={selectedSceneId} targets={native?.table}
           onSelect={(scene,index) => { setSelectedSceneId(scene.id); playbackAction("preview",index); }}
           onReorder={scenes => changeStoryboard({ ...doc.storyboard!, scenes })} />}
       {!present && (
         <>
-          <footer className="status-bar">
-            <span>
-              <ShieldCheck size={13} />
-              Local workspace
-              <span className="status-sub">
-                {" "}
-                Download a project for a portable backup.
-              </span>
-            </span>
-            <div>
-              {result && (
-                <>
-                  <span>{result.diagramType.replace(/[-_]/g, " ")}</span>
-                  {result.nodes.length > 0 && (
-                    <span>{result.nodes.length} nodes</span>
-                  )}
-                  {result.edgeCount > 0 && (
-                    <span>{result.edgeCount} connections</span>
-                  )}
-                </>
-              )}
-              <button onClick={onGuide}>
-                Guide & shortcuts
-                <BookOpen size={12} />
-              </button>
-            </div>
-          </footer>
           <nav className="mobile-nav" aria-label="Workspace panels">
             {(
               [
@@ -1264,7 +1208,6 @@ export function StudioWorkspace({
               scenes: doc.storyboard?.scenes,
               download: async svg => (await import("./lib/export")).exportPresentation(svg, doc),
             }}
-            notify={notify}
             onClose={() => setExportOpen(false)}
           />
         </Suspense>

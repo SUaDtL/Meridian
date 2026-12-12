@@ -56,8 +56,8 @@ export default function CommandPalette({ commands, onClose }: { commands: readon
             </li>
           ))}
         </ul>
-        {results.length > commandResultLimit && <p>Showing 50 commands. Refine your search to see a narrower list.</p>}
-        {!results.length && <p>No commands match. Try a command such as Undo or Export.</p>}
+        {results.length > commandResultLimit && <p className="muted-note" role="status">Showing {visible.length} of {results.length} commands</p>}
+        {!results.length && <p role="status">No commands match.</p>}
       </div>
     </Modal>
   );

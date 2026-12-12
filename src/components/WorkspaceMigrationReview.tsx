@@ -127,7 +127,7 @@ export default function WorkspaceMigrationReview({ nextProjectId, onClose, onDow
   }
   return (
     <Modal key="projects" title="Project migration and recovery" wide onClose={onClose} busy={busy === "prepare" || busy === "import"}>
-      <p className="modal-intro">Prepare v3 copies of projects saved in this browser or import a v3 project file.</p>
+      {!manifest && <p className="modal-intro">Preparing v3 copies leaves the original workspace in this browser unchanged.</p>}
       <input type="file" ref={fileInput} accept=".json,application/json" aria-label="Import v3 project file" onChange={onFileChange} hidden />
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}

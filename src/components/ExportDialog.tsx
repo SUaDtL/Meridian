@@ -14,7 +14,6 @@ import {
   RefreshCw,
 } from "lucide-react";
 import type { RenderResult, StudioDocument } from "../types";
-import type { Notify } from "../App";
 import {
   buildExportFrame,
   publicDiagramOutline,
@@ -54,7 +53,6 @@ export default function ExportDialog({
   onEditSource,
   onDownload,
   presentation,
-  notify,
   onClose,
 }: {
   document: Pick<StudioDocument, "title" | "subtitle" | "source" | "settings">;
@@ -71,7 +69,6 @@ export default function ExportDialog({
     download: (svg: string, options: ExportFrameOptions) => Promise<void>;
     unavailable?: string;
   };
-  notify?: Notify;
   onClose: () => void;
 }) {
   const [format, setFormat] = useState<Format>("png");
@@ -87,7 +84,6 @@ export default function ExportDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const report = notify ?? setSuccess;
   const briefing = format === "pdf" || format === "pptx";
   const outline = format === "txt" ? publicDiagramOutline(document, presentation.scenes) : "";
   const scenePages = briefing && scope === "scenes" && !!presentation.scenes?.length;
@@ -127,6 +123,8 @@ export default function ExportDialog({
   }, [frame, pages, currentPage]);
   const viewingScale = frame && target === "slide" ? Math.min(1280 / frame.width, 720 / frame.height)
     : frame && target === "figure" ? 640 / frame.width : 1;
+  const viewingWidth = frame ? Math.round(frame.width * viewingScale).toLocaleString() : "";
+  const sceneCount = presentation.scenes?.length ?? 0;
   const sizes = (result?.elements ?? []).flatMap(element => element.appearance?.labelSizeInDiagram ? [element.appearance.labelSizeInDiagram] : []);
   const smallest = frame && sizes.length ? Math.min(...sizes) * frame.diagramScale * viewingScale : null;
   const occupancy = frame && result ? Math.min(result.width * frame.diagramScale / frame.width, result.height * frame.diagramScale / frame.height) : 1;
@@ -137,10 +135,12 @@ export default function ExportDialog({
     setError("");
     setSuccess("");
     try {
-      if (format === "project") onDownload();
-      else if (format === "txt") {
+      if (format === "project") {
+        onDownload();
+        setSuccess("Project downloaded.");
+      } else if (format === "txt") {
         downloadText(outline, `${filename}.txt`, "text/plain;charset=utf-8");
-        report("Public text outline downloaded.");
+        setSuccess("Public text outline downloaded.");
       } else if (format === "source") {
         if (sourceIssue) throw new Error(sourceIssue);
         downloadText(
@@ -148,7 +148,7 @@ export default function ExportDialog({
           `${filename}.mmd`,
           "text/plain;charset=utf-8",
         );
-        report("Mermaid source downloaded.");
+        setSuccess("Mermaid source downloaded.");
       } else if (!frame)
         throw new Error(
           "Render the current diagram successfully before exporting it.",
@@ -157,16 +157,16 @@ export default function ExportDialog({
         const { briefingFile } = await import("../lib/briefing-export");
         const file = await briefingFile(format, document.title, pages, getTheme(document.settings.theme).canvas, setProgress);
         downloadBlob(file, filename + "." + format);
-        report(`${format === "pdf" ? "PDF" : "PowerPoint deck"} downloaded.`);
+        setSuccess(`${format === "pdf" ? "PDF" : "PowerPoint deck"} downloaded.`);
       } else if (format === "svg") {
         downloadSvg(frame.svg, `${filename}.svg`);
-        report("SVG downloaded.");
+        setSuccess("SVG downloaded.");
       } else if (format === "html") {
         await presentation.download(frame.svg, { target, transparent, includeFrame });
-        report("Offline HTML presentation downloaded.");
+        setSuccess("Offline HTML presentation downloaded.");
       } else {
         const pixels = await exportPng(frame.svg, `${filename}.png`, scale);
-        report(
+        setSuccess(
           `PNG downloaded at ${pixels.width.toLocaleString()} × ${pixels.height.toLocaleString()} pixels.`,
         );
       }
@@ -180,212 +180,173 @@ export default function ExportDialog({
       setBusy(false);
     }
   };
+  const extension = format === "project" ? "meridian.json" : format === "source" ? "mmd" : format;
+  const downloadLabel = format === "project" ? "project" : format === "source" ? "Mermaid"
+    : format === "txt" ? "text outline" : format.toUpperCase();
+  const unavailable = (visual && (!valid || !!previewError)) || (format === "source" && !!sourceIssue)
+    || (format === "txt" && !outline);
+  const sizeLimited = size && frame && (size.width < Math.floor(frame.width * scale)
+    || size.height < Math.floor(frame.height * scale));
   return (
     <Modal
-      title="Take your diagram with you."
-      eyebrow="EXPORT"
+      title="Export diagram"
+      wide
       onClose={onClose}
       busy={busy}
-    >
-      <div className="export-format-grid">
-        {FORMATS.map(([value, Icon, label, description]) => (
-          <button
-            key={value}
-            disabled={busy}
-            className={`export-format ${format === value ? "selected" : ""}`}
-            onClick={() => {
-              setFormat(value);
-              setError("");
-              setSuccess("");
-            }}
-            aria-pressed={format === value}
-          >
-            <Icon size={22} />
-            <span>
-              <strong>{label}</strong>
-              <small>{description}</small>
-            </span>
-            {format === value && <Check size={17} />}
+      footer={<>
+        {error && <p className="inline-error" role="alert"><CircleAlert size={16} />{error}</p>}
+        {success && <span className="sr-only" role="status">{success}</span>}
+        <div className="export-bottom">
+          <div className="export-info">
+            <span title={`${filename}.${extension}`}>{filename}.{extension}</span>
+            {format === "png" && size && <strong aria-live="polite">
+              {size.width.toLocaleString()} × {size.height.toLocaleString()} px
+            </strong>}
+            {format === "html" && sceneCount > 0 && <strong>{sceneCount} {sceneCount === 1 ? "scene" : "scenes"}</strong>}
+          </div>
+          <button className="button primary" disabled={busy || unavailable} onClick={download}>
+            {busy ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}
+            {busy
+              ? (briefing && progress ? `Preparing page ${progress} of ${pages.length}…` : "Preparing download…")
+              : `Download ${downloadLabel}`}
           </button>
-        ))}
-      </div>
-      {visual && (
-        <fieldset className="export-options" disabled={busy}>
-          {briefing && <>
-            <label>Pages<select value={scenePages ? "scenes" : "diagram"} onChange={e => { setScope(e.target.value as typeof scope); setPageIndex(0); }}>
-              <option value="diagram">Full diagram · 1 page</option>
-              {!!presentation.scenes?.length && !presentation.unavailable && <option value="scenes">One page per scene · {presentation.scenes.length} pages</option>}
-            </select></label>
-            {scenePages && <label>Preview scene<select value={currentPage} onChange={e => setPageIndex(Number(e.target.value))}>
-              {pages.map((page, i) => <option key={i} value={i}>{i + 1}. {page.title}</option>)}
-            </select></label>}
-            <p>16:9 widescreen · 1920 × 1080 artwork per page. {format === "pdf"
-              ? "The PDF contains fixed page images. Share the Text outline alongside it for selectable text."
-              : "Each slide contains one movable picture."} Mermaid project files preserve editable objects. Private presenter notes stay out of the download.</p>
-          </>}
-          {!briefing && <label>Output target<select value={target} onChange={event => { setTarget(event.target.value as typeof target); setIncludeFrame(true); }}>
-            <option value="current">Current frame · native size</option>
-            <option value="slide">Widescreen slide · review at 1280 × 720</option>
-            <option value="figure">Document figure · review at 640 px wide</option>
-          </select></label>}
-          {previewError && <p role="alert">{previewError}</p>}
-          {previewUrl && frame && <figure className="export-proof" style={briefing ? {background: getTheme(document.settings.theme).canvas} : undefined}><img src={previewUrl} alt="Preview of the export frame" /></figure>}
-          {frame && !briefing && <p className="muted-note">{smallest === null ? "Label sizes unavailable for this diagram." :
-            `Smallest measured label at this viewing size: ${smallest.toFixed(1)} px.`}
-            {smallest !== null && smallest < 14 && " Labels may be hard to read. Try a tighter figure, a different orientation, or a focused scene."}
-            {occupancy < .45 && " The graph fills less than 45% of one frame dimension. Try the document figure target or turn off the presentation frame."}</p>}
-          {format === "png" && (
-            <label>
-              Resolution
-              <select
-                value={scale}
-                onChange={(event) => setScale(Number(event.target.value))}
-              >
-                <option value={1}>1× · Standard</option>
-                <option value={2}>2× · Crisp</option>
-                <option value={4}>4× · Large format</option>
-              </select>
-            </label>
-          )}
-          {!briefing && <><label className="check-label">
-            <input
-              type="checkbox"
-              checked={includeFrame}
-              onChange={(event) => setIncludeFrame(event.target.checked)}
-            />
-            <span>
-              Include presentation frame
-              <small>Heading, spacing, and canvas settings</small>
-            </span>
-          </label>
-          <label className="check-label">
-            <input
-              type="checkbox"
-              checked={transparent}
-              onChange={(event) => setTransparent(event.target.checked)}
-            />
-            <span>
-              Transparent background
-              <small>Keeps your current text and node colors</small>
-            </span>
-          </label>
-          {frame && (
-            <div className="export-dimensions">
-              {format === "png" && size ? (
+        </div>
+      </>}
+    >
+      <div className="export-workspace">
+        <div className="export-format-grid" role="group" aria-label="File format">
+          {FORMATS.map(([value, Icon, label, description]) => (
+            <button
+              key={value}
+              disabled={busy}
+              className="export-format"
+              aria-label={`${label} ${description}`}
+              title={description}
+              onClick={() => {
+                setFormat(value);
+                setError("");
+                setSuccess("");
+              }}
+              aria-pressed={format === value}
+            >
+              <Icon size={17} />
+              <span>{label}</span>
+              {format === value && <Check size={15} />}
+            </button>
+          ))}
+        </div>
+        <div className="export-settings">
+          {visual && valid && (
+            <fieldset className="export-options" disabled={busy}>
+              {briefing ? (
                 <>
-                  <strong>
-                    {size.width.toLocaleString()} ×{" "}
-                    {size.height.toLocaleString()} px
-                  </strong>
-                  <span>
-                    {((size.width * size.height) / 1_000_000).toFixed(1)}{" "}
-                    megapixels
-                    {size.width < Math.floor(frame.width * scale) ||
-                    size.height < Math.floor(frame.height * scale)
-                      ? " · Sized to the browser export limit"
-                      : ""}
-                  </span>
+                  <label>Pages
+                    <select value={scenePages ? "scenes" : "diagram"} onChange={e => {
+                      setScope(e.target.value as typeof scope);
+                      setPageIndex(0);
+                    }}>
+                      <option value="diagram">Full diagram · 1 page</option>
+                      {!!presentation.scenes?.length && !presentation.unavailable &&
+                        <option value="scenes">One page per scene · {presentation.scenes.length} pages</option>}
+                    </select>
+                  </label>
+                  {scenePages && <label>Preview scene
+                    <select value={currentPage} onChange={e => setPageIndex(Number(e.target.value))}>
+                      {pages.map((page, i) => <option key={i} value={i}>{i + 1}. {page.title}</option>)}
+                    </select>
+                  </label>}
                 </>
               ) : (
+                <label>Output target
+                  <select value={target} onChange={event => {
+                    setTarget(event.target.value as typeof target);
+                    setIncludeFrame(true);
+                  }}>
+                    <option value="current">Current frame · native size</option>
+                    <option value="slide">Widescreen · 1280 × 720 preview</option>
+                    <option value="figure">Document figure · 640 px preview</option>
+                  </select>
+                </label>
+              )}
+              {previewError && <p role="alert">{previewError}</p>}
+              {previewUrl && frame && (
+                <figure className="export-proof" style={briefing ? { background: getTheme(document.settings.theme).canvas } : undefined}>
+                  <img src={previewUrl} alt="Preview of the export frame" />
+                </figure>
+              )}
+              {briefing ? (
+                <p>1920 × 1080 per page. {format === "pdf"
+                  ? "PDF pages are images. Include the text outline for selectable text."
+                  : "Each slide contains one movable picture."} Private presenter notes are excluded.</p>
+              ) : (
                 <>
-                  <strong>
-                    {Math.round(frame.width).toLocaleString()} ×{" "}
-                    {Math.round(frame.height).toLocaleString()}
-                  </strong>
-                  <span>
-                    {format === "svg"
-                      ? "Vector dimensions; scales without losing detail"
-                      : `${(presentation.scenes?.length ?? 0)} scenes · Works offline`}
-                  </span>
+                  {format === "png" && (
+                    <label>Resolution
+                      <select value={scale} onChange={event => setScale(Number(event.target.value))}>
+                        <option value={1}>1× · Standard</option>
+                        <option value={2}>2× · High</option>
+                        <option value={4}>4× · Large format</option>
+                      </select>
+                    </label>
+                  )}
+                  <label className="check-label">
+                    <input type="checkbox" checked={includeFrame} onChange={event => setIncludeFrame(event.target.checked)} />
+                    <span>Include presentation frame<small>Heading, spacing and canvas settings</small></span>
+                  </label>
+                  <label className="check-label">
+                    <input type="checkbox" checked={transparent} onChange={event => setTransparent(event.target.checked)} />
+                    <span>Transparent background{transparent && <small>Text and node colors stay the same.</small>}</span>
+                  </label>
+                  {format === "png" && sizeLimited && <p className="export-warning">Sized to the browser export limit.</p>}
+                  {smallest !== null && smallest < 14 && <p className="export-warning">
+                    At {viewingWidth} px wide, the smallest label is {smallest.toFixed(1)} px. Try a tighter frame or a focused scene.
+                  </p>}
+                  {occupancy < .45 && <p className="export-warning">
+                    The diagram fills less than 45% of the frame in one direction. Try a document figure or remove the frame.
+                  </p>}
+                  <details className="export-measurements">
+                    <summary>Frame details</summary>
+                    {frame && <p>Frame {Math.round(frame.width).toLocaleString()} × {Math.round(frame.height).toLocaleString()} px
+                      {format === "png" && size && ` · ${((size.width * size.height) / 1_000_000).toFixed(1)} megapixels`}
+                    </p>}
+                    {smallest === null ? <p>Label sizes unavailable for this diagram.</p>
+                      : smallest >= 14 && <p>At {viewingWidth} px wide, the smallest label is {smallest.toFixed(1)} px.</p>}
+                  </details>
                 </>
               )}
+            </fieldset>
+          )}
+          {visual && !valid && (
+            <div className="export-recovery" role="status">
+              <CircleAlert size={18} />
+              <div>
+                <strong>
+                  {format === "html" && presentation.unavailable ? presentation.unavailable
+                    : renderError ? "Correct the source before exporting."
+                    : !document.source.trim() ? "Add a diagram before exporting."
+                    : rendering ? "Rendering changes…" : "Update the canvas before exporting."}
+                </strong>
+                <p>{sourceIssue ? "Download the project to preserve the exact source." : "Project and Mermaid downloads are still available."}</p>
+                {(renderError || !document.source.trim() || onRender) && (
+                  <button className="button secondary" disabled={rendering}
+                    onClick={renderError || !document.source.trim() ? () => { onClose(); onEditSource(); } : onRender}>
+                    {renderError || !document.source.trim()
+                      ? <><Code2 size={14} />Open source</>
+                      : <><RefreshCw size={14} />Render now</>}
+                  </button>
+                )}
+              </div>
             </div>
           )}
-          <p className="muted-note">
-            {format === "html"
-              ? "One self-contained file with playback controls. Share it with anyone who has a browser."
-              : "PNG and SVG are still images. Choose HTML to include animation and presentation scenes."}
-          </p>
-          </>}
-        </fieldset>
-      )}
-      {visual && !valid && (
-        <div className="export-recovery" role="status">
-          <CircleAlert size={18} />
-          <div>
-            <strong>
-              {format === "html" && presentation.unavailable
-                ? presentation.unavailable
-                : renderError
-                ? "Correct the source to export a picture."
-                : !document.source.trim()
-                  ? "Add a diagram to export a picture."
-                  : rendering
-                    ? "Rendering your latest changes…"
-                    : "Update the canvas before exporting."}
-            </strong>
-            <p>{sourceIssue ? "Download the project to preserve the exact source." : "Project and Mermaid downloads are always available."}</p>
-            {(renderError || !document.source.trim() || onRender) && <button
-              className="button secondary"
-              disabled={rendering}
-              onClick={
-                renderError || !document.source.trim()
-                  ? () => {
-                      onClose();
-                      onEditSource();
-                    }
-                  : onRender
-              }
-            >
-              {renderError || !document.source.trim() ? (
-                <Code2 size={14} />
-              ) : (
-                <RefreshCw size={14} />
-              )}
-              {renderError || !document.source.trim()
-                ? "Open source"
-                : "Render now"}
-            </button>}
-          </div>
+          {format === "project" && <p>Editable backup with Mermaid source, styles, scenes and <strong>private presenter notes</strong>.</p>}
+          {format === "source" && (sourceIssue
+            ? <p role="status">{sourceIssue}</p>
+            : <p>Mermaid source only. Download the project to keep styles and scenes.</p>)}
+          {format === "txt" && (outline ? <>
+            <p>Public subtitle and scene descriptions. Check that branch labels, loops and connector styles are clear in the text.</p>
+            <pre className="export-text-outline" aria-label="Public text outline preview">{outline}</pre>
+          </> : <p role="status">Add a subtitle or a public scene description to create an outline.</p>)}
         </div>
-      )}
-      {format === "txt" && <>
-        <p className="muted-note">The outline uses your public subtitle and scene descriptions. Review branch labels, loops, scene focus, and any connector styling that changes how the diagram reads.</p>
-        {outline
-          ? <pre className="export-text-outline" aria-label="Public text outline preview">{outline}</pre>
-          : <p role="status">Add a subtitle or a public description in Storyboard to make a text outline.</p>}
-      </>}
-      {format === "source" && sourceIssue && <p role="status">{sourceIssue}</p>}
-      {error && (
-        <p className="inline-error" role="alert">
-          <CircleAlert size={16} />
-          {error}
-        </p>
-      )}
-      {success && <p role="status">{success}</p>}
-      <div className="export-bottom">
-        <span>
-          {filename}.
-          {format === "project"
-            ? "meridian.json"
-            : format === "source"
-              ? "mmd"
-              : format}
-        </span>
-        <button
-          className="button primary"
-          disabled={busy || !!previewError || (visual && !valid) || (format === "source" && !!sourceIssue) || (format === "txt" && !outline)}
-          onClick={download}
-        >
-          {busy ? (
-            <LoaderCircle className="spin" size={16} />
-          ) : (
-            <Download size={16} />
-          )}
-          {busy
-            ? (briefing && progress ? `Preparing page ${progress} of ${pages.length}…` : "Preparing download…")
-            : `Download ${format === "project" ? "project" : format === "source" ? "MERMAID" : format === "txt" ? "text outline" : format.toUpperCase()}`}
-        </button>
       </div>
     </Modal>
   );

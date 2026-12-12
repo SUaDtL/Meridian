@@ -1,8 +1,16 @@
 import { expect, test } from 'vitest';
-import { readDelimitedRows } from './delimited-input';
+import { readDelimitedRows, suggestDelimiter } from './delimited-input';
 import { mapRelationshipTable } from './relationship-table';
 
 const mapping = { id: 0, label: 1, role: 2, source: 3, target: 4 };
+
+test('suggests a delimiter from the header without counting separators inside quotes', () => {
+  expect(suggestDelimiter('from\tto\nleft\tright')).toBe('\t');
+  expect(suggestDelimiter('"First ""name"", team";Second name')).toBe(';');
+  expect(suggestDelimiter('\uFEFF"Name\tand\nrole",Title')).toBe(',');
+  expect(suggestDelimiter('No separator\r\nA,B')).toBeUndefined();
+  expect(suggestDelimiter('a'.repeat(20_000) + ',B')).toBeUndefined();
+});
 
 test('reads quoted comma and tab fields, escaped quotes, embedded line breaks, and empty columns', () => {
   expect(readDelimitedRows('\uFEFFID,Label,Comment\r\n1,"A, B","line 1\r\nline 2"\r\n\r\n2,"She said ""go""",', ',')).toEqual([

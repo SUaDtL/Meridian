@@ -1,3 +1,4 @@
+import { useFocusAfterUpdate } from "../hooks/useFocusAfterUpdate";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { openStoredProjectEditor, StorySceneDetails, StorySceneOrderEdit } from "../lib/authoring/project-editor";
 import type { ReadyProposal } from "../lib/authoring/proposals";
@@ -50,6 +51,8 @@ export default function V3SavedScenesDialog({ editor, startNew, initialScope, on
   const previewScenes = useMemo(() => review ? [review.scene] : [], [review]);
   const changed = !!scene && JSON.stringify(draft) !== JSON.stringify(sceneDetails(scene));
   useEffect(() => () => operation.current?.abort(), []);
+
+  const focusAfterUpdate = useFocusAfterUpdate(working);
 
   function resetReview() {
     setReview(undefined);
@@ -109,7 +112,7 @@ export default function V3SavedScenesDialog({ editor, startNew, initialScope, on
         }
         resetReview();
         setStatus(creating ? "Scene added to the storyboard." : "Scene updated.");
-        requestAnimationFrame(() => cards.current.get(id)?.focus());
+        focusAfterUpdate(() => cards.current.get(id));
       } else {
         setReview(undefined);
         setReady(false);
@@ -126,7 +129,7 @@ export default function V3SavedScenesDialog({ editor, startNew, initialScope, on
     setSelected(draftScene.id);
     setConfirmRemoval(false);
     resetReview();
-    requestAnimationFrame(() => titleField.current?.focus());
+    focusAfterUpdate(() => titleField.current);
   }
 
   function cancelNewScene() {
@@ -139,7 +142,7 @@ export default function V3SavedScenesDialog({ editor, startNew, initialScope, on
     setScope(undefined);
     setSelected(base.storyboard.scenes[0]?.id);
     resetReview();
-    requestAnimationFrame(() => add.current?.focus());
+    focusAfterUpdate(() => add.current);
   }
 
   function editOrder(action: StorySceneOrderEdit) {
@@ -162,11 +165,11 @@ export default function V3SavedScenesDialog({ editor, startNew, initialScope, on
       const neighbor = next.storyboard.scenes[selectedIndex] ?? next.storyboard.scenes.at(-1);
       setSelected(neighbor?.id);
       setStatus("Scene deleted.");
-      requestAnimationFrame(() => (neighbor ? cards.current.get(neighbor.id) : empty.current)?.focus());
+      focusAfterUpdate(() => (neighbor ? cards.current.get(neighbor.id) : empty.current));
     } else {
       const position = next.storyboard.scenes.findIndex(item => item.id === selected) + 1;
       setStatus(`Scene moved to position ${position} of ${next.storyboard.scenes.length}.`);
-      requestAnimationFrame(() => cards.current.get(selected)?.focus());
+      focusAfterUpdate(() => cards.current.get(selected));
     }
   }
 
@@ -191,7 +194,7 @@ export default function V3SavedScenesDialog({ editor, startNew, initialScope, on
         onClick={() => editOrder("later")}>Move later</button>
       <button type="button" className="button secondary" disabled={working || confirmRemoval} onClick={() => {
         resetReview(); setConfirmRemoval(true);
-        requestAnimationFrame(() => cancelRemoval.current?.focus());
+        focusAfterUpdate(() => cancelRemoval.current);
       }}>Delete scene</button>
     </div>}
     {scene && confirmRemoval && <div className="heading-form">

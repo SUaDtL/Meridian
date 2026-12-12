@@ -1,3 +1,4 @@
+import EngineeringFormats, { type EngineeringFormat } from "./EngineeringFormats";
 import { useEffect, useRef, useState } from "react";
 import { AuthoringWorkerTimeout, runAuthoringWorker } from "../lib/authoring/authoring-worker";
 import OpenApiWorker from "../lib/authoring/openapi-import.worker?worker&inline";
@@ -16,8 +17,9 @@ const draftSave = "Saving the OpenAPI scope";
 type Review = Awaited<ReturnType<typeof prepareOpenApiProject>> & { url: string };
 const countLabel = (count: number, singular: string) => `${count} ${singular}${count === 1 ? "" : "s"}`;
 
-export default function OpenApiImportDialog({ onBack, onClose, onCreated, onTerraform, onSchema }: {
-  onBack: () => void; onClose: () => void; onCreated: (id: string) => void; onTerraform: () => void; onSchema: () => void;
+export default function OpenApiImportDialog({ onBack, onClose, onCreated, onFormat }: {
+  onFormat: (format: EngineeringFormat) => void;
+  onBack: () => void; onClose: () => void; onCreated: (id: string) => void;
 }) {
   const [files, setFiles] = useState<{ file: File; path: string }[]>([]);
   const [facts, setFacts] = useState<OpenApiFacts>();
@@ -103,7 +105,7 @@ export default function OpenApiImportDialog({ onBack, onClose, onCreated, onTerr
       setRestoredScope(false);
       setQuery("");
       setVisibleLimit(rowLimit);
-      setTitle(schemaMode ? "OpenAPI schema relationships" : "New diagram from file");
+      setTitle(schemaMode ? "OpenAPI schema relationships" : "OpenAPI operations");
     }, !extended);
   }
 
@@ -180,7 +182,7 @@ export default function OpenApiImportDialog({ onBack, onClose, onCreated, onTerr
     void run("Checking and rendering the proposed diagram", async signal => {
       const candidate = facts.schemaView
         ? await prepareOpenApiSchemaProject(title.trim() || "OpenAPI schema relationships", facts, schemas, includeUnresolved, signal)
-        : await prepareOpenApiProject(title.trim() || "New diagram from file", facts,
+        : await prepareOpenApiProject(title.trim() || "OpenAPI operations", facts,
           facts.operations.flatMap(operation => choices.has(operation.key) ? [choices.get(operation.key)!] : []), signal);
       signal.throwIfAborted();
       const image = buildExportFrame(candidate.rendered, candidate.document).svg;
@@ -236,11 +238,18 @@ export default function OpenApiImportDialog({ onBack, onClose, onCreated, onTerr
   const totalNodes = choices.size + new Set(selected.flatMap(item => item.tag === null ? [] : [item.tag])).size;
   const selectedHidden = choices.size - visible.filter(item => choices.has(item.key)).length;
 
-  return <Modal title="Engineering file" wide busy={committing} onClose={close}>
-    <h3 ref={heading} tabIndex={-1}>{review ? "Review your new diagram" : facts
-      ? schemaFacts ? "Choose schema scope" : "Choose operation scope" : "New diagram from file"}</h3>
+  return <Modal title="Engineering file" wide busy={committing} onClose={close}
+    footer={facts && review && (
+      <div className="review-actions">
+        <button type="button" className="button quiet" disabled={!!busy} onClick={() => { setReview(undefined); setError(""); }}>Back to scope</button>
+        <button type="button" className="button primary" disabled={!!busy || !painted} onClick={create}>Create new diagram</button>
+      </div>
+    )}>
+    {facts && <h3 ref={heading} tabIndex={-1}>{review ? "Diagram preview"
+      : schemaFacts ? "Choose schema scope" : "Choose operation scope"}</h3>}
     {!facts && <form className="heading-form" onSubmit={event => { event.preventDefault(); extract(); }}>
-      <p>Import OpenAPI 3.0 or 3.1 JSON or restricted YAML. Meridian reads the files in this browser and retains only selected facts in the new diagram.</p>
+      <EngineeringFormats current="engineering-file" disabled={!!busy} onFormat={onFormat} />
+      <p className="import-scope">OpenAPI 3.0 or 3.1 in JSON or restricted YAML. Files are read locally. The diagram keeps only the selected facts.</p>
       {checkpoints.length > 0 && <ul className="project-list" aria-label="Saved OpenAPI scopes">
         {checkpoints.map(item => <li className="project-row" key={item.id}>
           <button type="button" className="project-open" disabled={!!busy} onClick={() => resume(item)}>
@@ -270,11 +279,9 @@ export default function OpenApiImportDialog({ onBack, onClose, onCreated, onTerr
         }} /></label>)}
       <div className="dialog-actions">
         <button type="button" className="button quiet" disabled={!!busy} onClick={onBack}>Back</button>
-        <button type="button" className="button secondary" disabled={!!busy} onClick={onTerraform}>Import Terraform JSON</button>
-        <button type="button" className="button secondary" disabled={!!busy} onClick={onSchema}>Import JSON Schema</button>
         <button type="submit" className="button primary" disabled={!files.length || files.some(item => !item.path)
           || (view === "operations" && files.length > 1) || !!busy}>
-          {view === "schemas" ? "Read schema facts" : "Read operation facts"}
+          {view === "schemas" ? "Review schemas" : "Review operations"}
         </button>
       </div>
     </form>}
@@ -335,7 +342,7 @@ export default function OpenApiImportDialog({ onBack, onClose, onCreated, onTerr
       <label>Diagram title<input value={title} maxLength={120} disabled={!!busy} onChange={event => setTitle(event.target.value)} /></label>
       <label>Find operations<input value={query} maxLength={160} disabled={!!busy}
         onChange={event => { setQuery(event.target.value); setVisibleLimit(rowLimit); }} /></label>
-      <p role="status">{choices.size} selected · {selectedHidden} selected outside visible rows · {matching.length} matches</p>
+      <p role="status">{choices.size} selected · {selectedHidden} selected outside visible rows · {matching.length} {matching.length === 1 ? "match" : "matches"}</p>
       {totalNodes > openApiNodeLimit && <p role="alert">The selection would create {totalNodes} nodes. Choose a scope of up to 100 nodes.</p>}
       {visible.length === 0 && <p>No operation facts match this view.</p>}
       <ul className="project-list">
@@ -379,10 +386,6 @@ export default function OpenApiImportDialog({ onBack, onClose, onCreated, onTerr
         {" · "}{countLabel(schemaScope.unresolved.length - schemaScope.placeholderCount, "unresolved reference")} omitted from selected schemas.</p>}
       <div className="migration-preview"><img src={review.url} alt={schemaFacts ? "Proposed OpenAPI schema diagram" : "Proposed OpenAPI operation diagram"}
         onLoad={() => setPainted(true)} onError={() => setError("The proposed diagram could not be displayed.")} /></div>
-      <div className="dialog-actions">
-        <button type="button" className="button quiet" disabled={!!busy} onClick={() => { setReview(undefined); setError(""); }}>Back to scope</button>
-        <button type="button" className="button primary" disabled={!!busy || !painted} onClick={create}>Create new diagram</button>
-      </div>
     </>}
     {busy && <p role="status">{busy}…</p>}
     {notice && <p role="status">{notice}</p>}

@@ -160,9 +160,15 @@ export default function GuidedSystemsDialog({ session, onSession, onBack, onClos
 
   const nodeLabels = new Map(values.nodes.map((item, index) => [item.id, `${item.label || "Unnamed system"} (${index + 1})`]));
   const validStage = values.nodes.length > 0 && values.nodes.every(item => item.label.trim());
-  return <Modal title="Build a systems diagram" wide busy={busy.startsWith("Saving") || busy === "Discarding draft"} onClose={onClose}>
-    <div className="heading-form">
-      {target && <p>Insert systems into {target.title}.</p>}
+  return <Modal title="Build a systems diagram" wide busy={busy.startsWith("Saving") || busy === "Discarding draft"} onClose={onClose}
+      footer={review && (
+        <div className="review-actions">
+          <button className="button quiet" disabled={!!busy} onClick={() => setReview(undefined)}>Back to relationships</button>
+          <button className="button primary" disabled={!!busy || !painted} onClick={create}>{target ? "Insert reviewed systems" : "Create systems project"}</button>
+        </div>
+      )}>
+    <div className="heading-form systems-form">
+      {target && !review && <p>Insert systems into {target.title}.</p>}
       {!review && stage === "systems" && <>
         <button type="button" className="button quiet" disabled={!!busy} onClick={onBack}>{target ? "Back to project" : "Back to relationship tables"}</button>
         {!!saved.length && <ul className="project-list" aria-label="Saved systems drafts">
@@ -212,7 +218,7 @@ export default function GuidedSystemsDialog({ session, onSession, onBack, onClos
         </div>
       </>}
       {!review && stage === "connections" && <>
-        <p>{values.nodes.length} systems · {values.edges.length} explicit relationships</p>
+        <p>{values.nodes.length} systems · {values.edges.length} relationships</p>
         {values.edges.slice(edgeStart, edgeStart + batch).map((item, index) => <fieldset key={item.id} className="guided-process-fieldset heading-form" disabled={!!busy}>
           <legend>Relationship {edgeStart + index + 1}</legend>
           <label>From<select value={item.sourceId} onChange={event => editConnection(item.id, { sourceId: event.target.value })}>
@@ -254,10 +260,6 @@ export default function GuidedSystemsDialog({ session, onSession, onBack, onClos
             {item.label && ` · ${item.label}`}
           </li>)}</ul>
         </details>}
-        <div className="dialog-actions">
-          <button className="button quiet" disabled={!!busy} onClick={() => setReview(undefined)}>Back to relationships</button>
-          <button className="button primary" disabled={!!busy || !painted} onClick={create}>{target ? "Insert reviewed systems" : "Create systems project"}</button>
-        </div>
       </section>}
       <p role="status" className="guided-checkpoint-status">{busy ? `${busy}…` : dirty ? "Session-only changes"
         : checkpoint && <GuidedCheckpointTimes checkpoint={checkpoint} status />}</p>

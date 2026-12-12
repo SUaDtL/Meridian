@@ -25,10 +25,9 @@ export default class WorkspaceBoundary extends Component<
       <div className="app-loading" role="alert">
         <CircleAlert size={28} />
         <h1>The studio could not finish loading.</h1>
-        <p>
-          Your workspace is still available. Download your current project, then
-          reload to try again.
-        </p>
+        {this.props.hasProject && (
+          <p>Download a copy before reloading to keep any unsaved changes.</p>
+        )}
         <div className="recovery-actions">
           {this.props.hasProject && (
             <button

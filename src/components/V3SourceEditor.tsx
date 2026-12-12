@@ -1,5 +1,5 @@
 import type { EditorView } from "@codemirror/view";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { authoringLimits } from "../lib/authoring/flowchart-source";
 import { IdentityLimitError } from "../lib/authoring/identities";
 import type { MermaidProjectV3 } from "../lib/authoring/mermaid-project";
@@ -52,6 +52,8 @@ export default function V3SourceEditor({ editor, savedDraft, onDraft, onApply, o
   const baseText = base.source.replace(/\r\n?/g, "\n");
   const [draft, setDraft] = useState<SourceDraft>(() => savedDraft?.base === base.source ? savedDraft
     : { base: base.source, text: baseText, normalize: false });
+  const formId = useId();
+  const review = useRef<HTMLElement>(null);
   const [composing, setComposing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [recovering, setRecovering] = useState(false);
@@ -214,9 +216,22 @@ export default function V3SourceEditor({ editor, savedDraft, onDraft, onApply, o
     }
   }
 
-  return <Modal title="Edit Mermaid source" wide onClose={onClose} initialFocus=".v3-source-draft .cm-content" busy={composing}>
-    <form className="heading-form" onSubmit={event => { event.preventDefault(); void prepare(); }}>
-      <p>Preview and apply source changes that keep the current diagram’s bindings. The draft stays in this session until you apply or discard it.</p>
+  return <Modal title="Edit Mermaid source" wide onClose={onClose} initialFocus=".v3-source-draft .cm-content" busy={composing}
+    footer={<div className="review-actions">
+      {hasDraft && <button className="button quiet" type="button" disabled={actionsBlocked}
+        onClick={() => {
+          change({ base: base.source, text: baseText, normalize: false });
+          setRepair(undefined);
+          setEditorInstance(count => count + 1);
+        }}>Discard draft</button>}
+      {preview
+        ? <button key="apply" className="button primary" type="button" disabled={!painted || actionsBlocked} onClick={apply}>Apply source</button>
+        : <button key="preview" className="button primary" type="submit" form={formId} disabled={!canPreview || actionsBlocked}>Preview source</button>}
+    </div>}>
+    <form id={formId} className="heading-form source-review" onSubmit={event => {
+      event.preventDefault();
+      if (!preview) void prepare();
+    }}>
       <div className="v3-source-draft">
         <SourceEditor key={editorInstance} source={draft.text} onChange={text => change({ base: draft.base, normalize: draft.normalize, text })}
           draft={{ readOnly: locked, onComposition: setComposing, maxLength: authoringLimits.sourceCodeUnits, onReady: view => {
@@ -228,6 +243,7 @@ export default function V3SourceEditor({ editor, savedDraft, onDraft, onApply, o
             view.focus();
           } }} />
       </div>
+      {hasDraft && !preview && <p className="muted-note">Draft in this tab. Apply before leaving the project.</p>}
       {lineEndings === "mixed" && <label className="check-label">
         <input type="checkbox" disabled={actionsBlocked} checked={draft.normalize}
           onChange={event => change({ base: draft.base, text: draft.text, normalize: event.target.checked })} />
@@ -255,10 +271,10 @@ export default function V3SourceEditor({ editor, savedDraft, onDraft, onApply, o
         <button className="button secondary" type="button" disabled={actionsBlocked} onClick={repairDraft}>Apply fix to draft</button>
       </section>}
       {repairMessage && <p role="status">{repairMessage}</p>}
-      <div className="recovery-actions" role="group" aria-label="Project history">
+      {(canUndo || canRedo) && <div className="recovery-actions" role="group" aria-label="Project history">
         <button className="button quiet" type="button" disabled={hasDraft || actionsBlocked || !canUndo} onClick={() => history("undo")}>Undo project edit</button>
         <button className="button quiet" type="button" disabled={hasDraft || actionsBlocked || !canRedo} onClick={() => history("redo")}>Redo project edit</button>
-      </div>
+      </div>}
       <details open={!!draft.recovery || undefined}>
         <summary>Source recovery file</summary>
         <input ref={recoveryInput} type="file" accept=".json,application/json" aria-label="Source recovery file" hidden onChange={event => {
@@ -275,21 +291,20 @@ export default function V3SourceEditor({ editor, savedDraft, onDraft, onApply, o
         {recoveryMessage && <p role="status">{recoveryMessage}</p>}
         {recoveryError && <p role="alert">{recoveryError}</p>}
       </details>
-      {preview && <section aria-label="Proposed source edit" className="migration-preview">
-        <p>{preview.preserved} existing bindings preserved · {preview.added} new bindings</p>
-        <img src={preview.url} alt="Proposed diagram from source" onLoad={() => setPainted(true)}
-          onError={() => setError("The proposed diagram could not be displayed.")} />
+      {preview && <section ref={review} tabIndex={-1} aria-label="Proposed source edit" className="migration-preview">
+        <img src={preview.url} alt="Proposed diagram from source" onLoad={() => {
+          setPainted(true);
+          review.current?.focus({ preventScroll: true });
+          review.current?.scrollIntoView({ block: "nearest" });
+        }} onError={() => {
+          setPreview(undefined);
+          setError("The proposed diagram could not be displayed. Preview the source again.");
+        }} />
+        <details>
+          <summary>Element matching</summary>
+          <p>{preview.preserved} existing bindings preserved · {preview.added} new {preview.added === 1 ? "binding" : "bindings"}</p>
+        </details>
       </section>}
-      <div className="dialog-actions">
-        <button className="button quiet" type="button" disabled={composing} onClick={onClose}>Close</button>
-        <button className="button quiet" type="button" disabled={!hasDraft || actionsBlocked}
-          onClick={() => {
-            change({ base: base.source, text: baseText, normalize: false });
-            setEditorInstance(count => count + 1);
-          }}>Discard draft</button>
-        <button className="button secondary" type="submit" disabled={!canPreview || actionsBlocked}>Preview source</button>
-        <button className="button primary" type="button" disabled={!preview || !painted || actionsBlocked} onClick={apply}>Apply source</button>
-      </div>
     </form>
   </Modal>;
 }

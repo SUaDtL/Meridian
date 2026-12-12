@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import { Minus, Plus, Maximize, Move, MousePointer2, RotateCcw, Focus, X, Code2, CircleAlert } from 'lucide-react';
+import { Minus, Plus, Maximize, Move, MousePointer2, Focus, X, Code2, CircleAlert } from 'lucide-react';
 import type { RenderResult, StudioDocument } from '../types';
 import type { ExportFrame } from '../lib/export';
 import { getTheme } from '../lib/themes';
@@ -225,18 +225,24 @@ function DiagramStage({frame, result, document: doc, selectedKey, onSelect, onRe
     // Exports are atomic images; the live stage contains editable headings and
     // selectable nodes. A named group keeps those controls in the accessibility
     // tree without changing the serialized export or its visual appearance.
-    el?.querySelector('[data-meridian-export]')?.setAttribute('role', 'group');
+    el?.querySelector('[data-meridian-export]')?.setAttribute('role', storyPreview ? 'img' : 'group');
     selectionTargets.current = el ? Array.from(el.querySelectorAll<SVGElement>('[data-element-key], [data-element-owner]'), node => ({
       node,
       key: node.getAttribute('data-element-key') || node.getAttribute('data-element-owner') || '',
       primary: node.hasAttribute('data-element-key'),
     })) : [];
     for (const { node, key, primary } of selectionTargets.current) if (primary) {
-      node.setAttribute('tabindex', '0');
-      node.setAttribute('role', 'button');
-      node.setAttribute('aria-label', `Select ${elementIndex.get(key)?.label || node.textContent?.trim() || key}`);
+      node.setAttribute('tabindex', storyPreview ? '-1' : '0');
+      if (storyPreview) {
+        node.removeAttribute('role');
+        node.removeAttribute('aria-label');
+        node.removeAttribute('aria-pressed');
+      } else {
+        node.setAttribute('role', 'button');
+        node.setAttribute('aria-label', `Select ${elementIndex.get(key)?.label || node.textContent?.trim() || key}`);
+      }
     }
-  }, [svg, replayKey, elementIndex]);
+  }, [svg, replayKey, elementIndex, storyPreview]);
 
   useEffect(() => {
     const active = new Set<string>();
@@ -249,10 +255,7 @@ function DiagramStage({frame, result, document: doc, selectedKey, onSelect, onRe
     for (const { node, key, primary } of selectionTargets.current) {
       node.classList.toggle('studio-selected', !storyPreview && key === selectedKey && primary);
       node.classList.toggle('studio-dimmed', !storyPreview && focused && !!selectedKey && !!key && !active.has(key));
-      if (primary) {
-        node.setAttribute('tabindex', storyPreview ? '-1' : '0');
-        node.setAttribute('aria-pressed', String(!storyPreview && key === selectedKey));
-      }
+      if (primary && !storyPreview) node.setAttribute('aria-pressed', String(key === selectedKey));
     }
   }, [svg, selectedKey, focused, replayKey, elementIndex, storyPreview]);
 
@@ -382,11 +385,8 @@ function DiagramStage({frame, result, document: doc, selectedKey, onSelect, onRe
     ref={viewport} data-testid="diagram-viewport" aria-busy={loading || undefined} style={{'--canvas-color':theme.canvas,'--canvas-accent':theme.accent} as CSSProperties}
     onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={(e) => finishPointer(e)} onPointerCancel={(e) => finishPointer(e, true)} onLostPointerCapture={(e) => finishPointer(e, true)}
     onDoubleClick={(e)=> {if (Date.now() < suppressClickUntil.current) { e.preventDefault(); return; } if(!elementKey(e.target) && !headingField(e.target) && !(e.target as Element).closest('button')) fit();}}>
-    <div className="canvas-corner-label"><span className="corner-square" />{present?'PRESENTATION': 'CANVAS'}<span className="canvas-theme-name">{theme.name}</span></div>
     {!result ? <div className={`canvas-loading ${loading ? '' : 'canvas-empty'}`}>
       {loading ? <div className="loading-mark"><span/><span/><span/></div> : error ? <CircleAlert size={30}/> : <Code2 size={30}/>}
-      <p>{loading ? 'Drawing your diagram' : error ? 'Check your Mermaid source' : doc.source.trim() ? 'Ready to render' : 'Your canvas is ready'}</p>
-      <span>{loading ? 'Preparing the layout and your chosen style.' : error ? 'The source has a syntax issue. Fix it in the editor, then render again.' : doc.source.trim() ? 'Render your source to see it here.' : 'Write or paste Mermaid source, or choose an example to begin.'}</span>
     </div> :
       <div className="drawing-position" style={{width:dimensions.width,height:dimensions.height,transform:`translate(-50%, -50%) translate(${pan.x}px, ${pan.y}px) scale(${zoom})`}}>
         <div key={replayKey} ref={drawing} className={`drawing ${replayKey>0?'replay':''}`} data-testid="rendered-diagram" dangerouslySetInnerHTML={markup}
@@ -412,7 +412,6 @@ function DiagramStage({frame, result, document: doc, selectedKey, onSelect, onRe
       <div className="control-group tool-buttons"><button className={tool==='select'?'active':''} onClick={()=>setTool('select')} aria-label="Select diagram elements" aria-pressed={tool==='select'} title="Select diagram elements"><MousePointer2 size={17}/></button><button className={tool==='pan'?'active':''} onClick={()=>setTool('pan')} aria-label="Pan canvas" aria-pressed={tool==='pan'} title="Pan canvas"><Move size={17}/></button></div>
       <div className="control-group"><button onClick={()=>zoomTo(zoom/1.2)} aria-label="Zoom out"><Minus size={17}/></button><button className="zoom-value" onClick={()=>zoomTo(1)} aria-label={`Zoom ${Math.round(zoom*100)} percent. Reset to 100 percent`} title="Reset zoom to 100%">{Math.round(zoom*100)}%</button><button onClick={()=>zoomTo(zoom*1.2)} aria-label="Zoom in"><Plus size={17}/></button><span className="control-separator"/><button onClick={fit} aria-label="Fit diagram to view" title="Fit to view"><Maximize size={17}/></button></div>
     </div>}
-    {!present && <div className="canvas-hint"><RotateCcw size={12}/><span>Drag to pan · Pinch or scroll to zoom · Double-click to fit</span></div>}
   </div>;
 }
 

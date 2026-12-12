@@ -5,7 +5,7 @@ const adapters = [
     name: 'OpenAPI',
     dialog: 'Engineering file',
     input: 'OpenAPI specification',
-    read: 'Read operation facts',
+    read: 'Review operations',
     filter: 'Find operations',
     selected: ['GET /intake', 'GET /archive'],
     search: 'archive',
@@ -13,8 +13,8 @@ const adapters = [
     preview: 'Preview diagram',
     proposed: 'Proposed OpenAPI operation diagram',
     create: 'Create new diagram',
-    title: 'New diagram from file',
-    scope: '2 selected · 1 selected outside visible rows · 1 matches',
+    title: 'OpenAPI operations',
+    scope: '2 selected · 1 selected outside visible rows · 1 match',
     json: { openapi: '3.1.0', paths: { '/intake': { get: {} }, '/archive': { get: {} } } },
   },
   {
@@ -22,7 +22,7 @@ const adapters = [
     entry: 'Import JSON Schema',
     dialog: 'JSON Schema relationships',
     input: 'JSON Schema files',
-    read: 'Read schema facts',
+    read: 'Review schemas',
     filter: 'Find schema facts',
     selected: ['intake', 'archive'],
     search: 'archive',
@@ -39,7 +39,7 @@ const adapters = [
     entry: 'Import Terraform JSON',
     dialog: 'Terraform inventory',
     input: 'Terraform JSON file',
-    read: 'Read Terraform facts',
+    read: 'Review resources',
     filter: 'Find resources',
     selected: ['aws_a.intake', 'aws_b.archive'],
     search: 'archive',
@@ -96,6 +96,7 @@ for (const mode of ['keyboard', 'touch'] as const) {
         await activate(dialog.getByRole('button', { name: adapter.create }));
         await activate(page.getByRole('button', { name: 'Authoring tools' }));
         const project = page.getByRole('dialog', { name: adapter.title, exact: true });
+        if (mode === 'touch') await activate(project.getByRole('button', { name: 'Canvas', exact: true }));
         await expect(project.getByRole('img', { name: `Diagram preview for ${adapter.title}` })).toBeVisible();
         await expect(project.getByText('Saved in this browser.')).toBeVisible();
       });

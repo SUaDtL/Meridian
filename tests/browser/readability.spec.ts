@@ -37,7 +37,13 @@ test('checks the accepted drawing and shows the exact finding targets without ed
   await check.getByRole('spinbutton', { name: 'Width in CSS pixels' }).fill('300');
   await check.getByRole('spinbutton', { name: 'Height in CSS pixels' }).fill('180');
   await check.getByRole('spinbutton', { name: 'Padding in CSS pixels' }).fill('10');
+  await expect(check.getByText('300 × 180 CSS pixels · 10 pixels of padding · Project revision 0')).toBeHidden({ timeout: 1200 });
+  await check.getByText('Measurement details', { exact: true }).click();
   await expect(check.getByText('300 × 180 CSS pixels · 10 pixels of padding · Project revision 0')).toBeVisible();
+  const height = check.getByRole('spinbutton', { name: 'Height in CSS pixels' });
+  await height.clear();
+  await expect(check.getByText('300 × — CSS pixels · 10 pixels of padding · Project revision 0')).toBeVisible({ timeout: 1200 });
+  await height.fill('180');
   await check.getByRole('button', { name: 'Check diagram' }).click();
   const report = check.getByRole('region', { name: 'Readability results' });
   await showCoverage(check);
@@ -60,6 +66,8 @@ test('checks the accepted drawing and shows the exact finding targets without ed
   await expect(report.getByText(/2 distinct elements share the name Service/)).toBeVisible();
   await check.getByRole('combobox', { name: 'Viewing profile' }).selectOption('document');
   await check.getByRole('spinbutton', { name: 'Allocated width in CSS pixels' }).fill('125');
+  await expect(check.getByText('125 CSS pixels allocated · Fits width · Project revision 0')).toBeHidden({ timeout: 1200 });
+  await check.getByText('Measurement details', { exact: true }).click();
   await expect(check.getByText('125 CSS pixels allocated · Fits width · Project revision 0')).toBeVisible();
   await expect(report).toHaveCount(0);
   await check.getByRole('button', { name: 'Check diagram' }).click();
@@ -431,12 +439,14 @@ test('keeps fixed-profile findings identical across canvas zoom and PNG density'
   const check = page.getByRole('dialog', { name: 'Check readability' });
   const report = check.getByRole('region', { name: 'Readability results' });
   const width = check.getByRole('spinbutton', { name: 'Allocated width in CSS pixels' });
-  const presentation = page.getByRole('dialog', { name: 'Take your diagram with you.' });
+  const presentation = page.getByRole('dialog', { name: 'Export diagram' });
   const approved = await downloadProject(page, live);
   async function measureLabel() {
     await live.getByRole('button', { name: 'Check readability', exact: true }).click();
     await check.getByRole('combobox', { name: 'Viewing profile' }).selectOption('document');
     await width.fill('125');
+    await expect(check.getByText('125 CSS pixels allocated · Fits width · Project revision 0')).toBeHidden({ timeout: 1200 });
+    await check.getByText('Measurement details', { exact: true }).click();
     await expect(check.getByText('125 CSS pixels allocated · Fits width · Project revision 0')).toBeVisible();
     await check.getByRole('button', { name: 'Check diagram' }).click();
     await showCoverage(check);
@@ -466,8 +476,8 @@ test('keeps fixed-profile findings identical across canvas zoom and PNG density'
   }
   const image = live.getByRole('img', { name: 'Diagram preview for Readability export density' });
   const canvasWidth = () => image.evaluate(async (element: HTMLImageElement) => {
-    const frames = (window as Window & { readabilityFixtureFrames: ReadonlyMap<string, Blob> }).readabilityFixtureFrames;
-    const source = await frames.get(element.src)?.text();
+    const frames = (window as Window & { readabilityFixtureFrames?: ReadonlyMap<string, Blob> }).readabilityFixtureFrames;
+    const source = await frames?.get(element.src)?.text();
     if (!source) throw new Error('Missing canvas preview.');
     const svg = new DOMParser().parseFromString(source, 'image/svg+xml');
     const box = svg.querySelector('svg[data-meridian-export] > svg')?.getAttribute('viewBox');

@@ -12,6 +12,18 @@ export const tableInputLimits = {
   fieldCodeUnits: 8_192,
 } as const;
 
+// A bounded hint while typing. The reader still validates the entire table.
+export function suggestDelimiter(text: string): TableDelimiter | undefined {
+  let quoted = false;
+  for (let index = 0; index < text.length && index <= tableInputLimits.fieldCodeUnits; index++) {
+    const char = text[index];
+    if (char === '"') quoted = !quoted;
+    if (quoted) continue;
+    if (char === '\n' || char === '\r') break;
+    if (char === ',' || char === '\t' || char === ';') return char;
+  }
+}
+
 export function readDelimitedRows(input: string, delimiter: TableDelimiter, extraHeaderRow = false): DelimitedRow[] {
   if (delimiter !== ',' && delimiter !== '\t' && delimiter !== ';') throw new Error('Choose commas, tabs, or semicolons as the delimiter.');
   if (input.length > tableInputLimits.bytes || new TextEncoder().encode(input).byteLength > tableInputLimits.bytes) {

@@ -33,7 +33,7 @@ export function NoticeMessage({
       ) : (
         <Check size={17} />
       )}
-      <span>{notice.message}</span>
+      <span title={notice.tone === "success" ? notice.message : undefined}>{notice.message}</span>
       {notice.action && (
         <button className="toast-action" onClick={notice.action.run}>
           {notice.action.label}

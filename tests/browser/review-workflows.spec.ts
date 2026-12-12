@@ -34,9 +34,9 @@ test('a connection list opens in the studio, survives reload and retains labels 
     return scroller.bottom <= frame.bottom + 1 && scroller.top >= frame.top - 1;
   });
   expect(contained).toBe(true);
-  await editor.getByRole('button', { name: 'Close', exact: true }).click();
+  await editor.getByRole('button', { name: 'Close dialog', exact: true }).click();
   await page.getByRole('button', { name: 'Export', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Take your diagram with you.' });
+  const dialog = page.getByRole('dialog', { name: 'Export diagram' });
   await dialog.getByRole('button', { name: /SVG Scalable/ }).click();
   await dialog.getByLabel('Output target').selectOption('slide');
   const img = dialog.getByAltText('Preview of the export frame');

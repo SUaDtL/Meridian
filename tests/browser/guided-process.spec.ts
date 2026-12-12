@@ -151,7 +151,7 @@ test('guided normalization stops timed-out workers and cancels on close', async 
         blockedWorkers.add(this);
         return;
       }
-      return nativePost.apply(this, args);
+      return Reflect.apply(nativePost, this, args);
     };
     Worker.prototype.terminate = function () {
       if (blockedWorkers.delete(this)) {
@@ -195,7 +195,7 @@ test('guided normalization runs in the standalone app with networking disabled',
   const wizard = page.getByRole('dialog', { name: 'Build with guidance' });
   await wizard.getByLabel('Put one step on each line').fill('1. Start\nFinish');
   await wizard.getByRole('button', { name: 'Review connections' }).click();
-  await expect(wizard.getByText('2 steps · 1 connections · New project')).toBeVisible();
+  await expect(wizard.getByText('2 steps · 1 connection · New project')).toBeVisible();
   await expect(wizard.getByText('From line 1: 1. Start')).toBeVisible();
   expect(network).toEqual([]);
 });
@@ -246,6 +246,7 @@ test('reviews and resumes explicit approval branches without connecting approve 
   await preview.click();
   const create = wizard.getByRole('button', { name: 'Create process' });
   await expect(create).toBeEnabled();
+  await wizard.getByText('Steps and connections', { exact: true }).click();
   const reviewed = wizard.getByRole('list', { name: 'Reviewed connections' });
   await expect(reviewed.getByRole('listitem')).toHaveText([
     'Start → Decision', 'Decision → Approve (Approve request)', 'Reject → Complete',
@@ -408,6 +409,7 @@ for (const mode of ['keyboard', 'touch'] as const) {
       else await end.tap();
       await expect(end).toBeChecked();
       await activate(wizard.getByRole('button', { name: 'Preview process' }));
+      await wizard.getByText('Steps and connections', { exact: true }).click();
       await expect(wizard.getByRole('list', { name: 'Reviewed connections' }).getByRole('listitem')).toHaveText([
         'Start → Decision', 'Decision → Approve (Approve branch)', 'Reject → Finish', 'Decision → Reject (Reject branch)', 'Approve → Finish',
       ]);

@@ -246,8 +246,8 @@ export default function V3GroupStoryDialog({ editor, db, table, draft, onDraft, 
           <option value="groups">Overview by groups</option><option value="path">Follow a path</option>
         </select></label>
         {draft.strategy === "groups" ? <>
-        <fieldset className="guided-process-fieldset" disabled={working}>
-          <legend>Overview by groups</legend>
+        <fieldset className="scene-group-options" disabled={working}>
+          <legend className="sr-only">Overview by groups</legend>
           <label className="check-label"><input type="checkbox" checked={draft.overview}
             onChange={event => onDraft(current => ({ ...current, overview: event.target.checked }))} /> Include a diagram overview</label>
           {groups.map(group => <label className="check-label" key={group.id}><input type="checkbox" checked={draft.groups.some(choice => choice.id === group.id)}

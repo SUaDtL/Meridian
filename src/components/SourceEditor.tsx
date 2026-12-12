@@ -24,7 +24,7 @@ const editorTheme = EditorView.theme({
   '.cm-scroller': { fontFamily: '"SFMono-Regular", Consolas, "Liberation Mono", monospace', lineHeight: '1.85', overflow: 'auto' },
   '.cm-content': { padding: '18px 0 100px', caretColor: '#a6e7cf' },
   '.cm-line': { padding: '0 16px 0 8px' },
-  '.cm-gutters': { background: 'transparent', border: 'none', color: '#59666f', fontSize: '11px', minWidth: '35px' },
+  '.cm-gutters': { background: 'transparent', border: 'none', color: '#87969f', fontSize: '12px', minWidth: '35px' },
   '.cm-activeLineGutter': { backgroundColor: '#1d2c2e', color: '#d0e1df' },
   '.cm-activeLine': { backgroundColor: '#1c292c66' },
   '.cm-cursor': { borderLeftColor: '#a6e7cf' },
@@ -37,7 +37,7 @@ const editorTheme = EditorView.theme({
 const highlighting = HighlightStyle.define([
   { tag: tags.keyword, color: '#adbbe9' },
   { tag: tags.string, color: '#acdac1' },
-  { tag: tags.comment, color: '#71848a', fontStyle: 'italic' },
+  { tag: tags.comment, color: '#899ea6', fontStyle: 'italic' },
   { tag: tags.operator, color: '#d7b184' },
   { tag: tags.number, color: '#d3a7c7' },
   { tag: tags.punctuation, color: '#8aabb2' },
@@ -72,9 +72,10 @@ type SourceEditorProps = {
 });
 
 const draftSetup = { ...basicSetup, history: true, historyKeymap: true };
-const draftAttributes = EditorView.contentAttributes.of({
-  'aria-label': 'Mermaid source',
+const sourceAttributes = (label: string) => EditorView.contentAttributes.of({
+  'aria-label': label,
   'aria-multiline': 'true',
+  'tabindex': '0',
   'autocapitalize': 'off',
   'spellcheck': 'false',
 });
@@ -109,7 +110,7 @@ function SourceEditor({ source, onChange, onUndo, onRedo, jumpLine, focusRequest
     }
     view.focus();
   }, [focusRequest, jumpLine]);
-  const editorExtensions = useMemo(() => [...extensions, EditorView.domEventHandlers({
+  const editorExtensions = useMemo(() => [...extensions, sourceAttributes('Mermaid source code'), EditorView.domEventHandlers({
     keydown(event, view) {
       const key = event.key.toLowerCase();
       if (view.composing || event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey)
@@ -141,7 +142,7 @@ function SourceEditor({ source, onChange, onUndo, onRedo, jumpLine, focusRequest
   const maxLength = draft?.maxLength;
   const draftExtensions = useMemo(() => maxLength === undefined ? undefined : [
     ...extensions,
-    draftAttributes,
+    sourceAttributes('Mermaid source'),
     EditorView.domEventHandlers({
       compositionstart() {
         actions.current.onComposition?.(true);
@@ -156,7 +157,7 @@ function SourceEditor({ source, onChange, onUndo, onRedo, jumpLine, focusRequest
   ], [maxLength]);
   return <CodeMirror value={initialSource.current} height="100%" theme={editorTheme} extensions={draftExtensions ?? editorExtensions}
     onChange={handleChange} onCreateEditor={receiveEditor} readOnly={draft?.readOnly}
-    aria-label={draft ? undefined : "Mermaid source code"} basicSetup={draft ? draftSetup : basicSetup} />;
+    basicSetup={draft ? draftSetup : basicSetup} />;
 }
 
 export default memo(SourceEditor);

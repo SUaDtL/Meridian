@@ -1,117 +1,50 @@
-import { Code2, Play, Save, Sparkles } from "lucide-react";
+import { Code2, Keyboard, Move, Play, Save } from "lucide-react";
 import Modal from "./Modal";
+
+const shortcuts = [
+  ["Ctrl / ⌘ K", "Find a command"],
+  ["Ctrl / ⌘ S", "Download project"],
+  ["Ctrl / ⌘ Enter", "Render now"],
+  ["Ctrl / ⌘ Z", "Undo"],
+  ["Ctrl / ⌘ Shift Z", "Redo"],
+  ["F", "Fit diagram"],
+  ["P", "Toggle presentation"],
+  ["Esc", "Exit presentation or preview"],
+  ["H", "Hide or show presentation controls"],
+  ["Space", "Play or pause"],
+  ["← / →", "Previous or next scene"],
+];
 
 export default function Guide({ onClose }: { onClose: () => void }) {
   return (
-    <Modal
-      title="From idea to presentation."
-      eyebrow="QUICK GUIDE"
-      wide
-      onClose={onClose}
-    >
+    <Modal title="Quick guide" wide onClose={onClose}>
       <div className="guide-grid">
         <section>
-          <h3>
-            <Code2 size={19} />
-            Start with your source
-          </h3>
-          <p>
-            Choose an empty canvas, pick an example, or import a .mmd or
-            Meridian project file. Paste or edit Mermaid in Source. Live
-            rendering keeps the picture up to date; an incomplete edit keeps
-            your last valid drawing visible.
-          </p>
-          <pre className="guide-code">
-            {
-              "flowchart LR\n  A[An idea] --> B{A decision}\n  B -->|Yes| C[Make it happen]\n  B -->|Not yet| A"
-            }
-          </pre>
-          <p>Use Render now when live rendering is paused.</p>
+          <h3><Code2 size={17} />Mermaid source</h3>
+          <p>Live rendering keeps the last valid drawing visible as you type. In a guided project, use Edit Mermaid source to review changes before applying them.</p>
+          <pre className="guide-code">{"flowchart LR\n  A[Request] --> B{Approved?}\n  B -->|Yes| C[Publish]\n  B -->|No| A"}</pre>
+          <a href="https://mermaid.js.org/intro/" target="_blank" rel="noreferrer">Mermaid syntax reference</a>
         </section>
         <section>
-          <h3>
-            <Sparkles size={19} />
-            Make it yours
-          </h3>
-          <p>
-            Click the title on the canvas or the pencil beside the project name
-            to edit your heading. Choose a coordinated preset or theme in
-            Design, then adjust layout, canvas, and effects.
-          </p>
-          <p>
-            Select a node, connection, or group on the canvas, or use the
-            element picker. Only the controls supported by that element are
-            shown. Reset individual properties to inherit the diagram style.
-            Visual changes leave your Mermaid source intact.
-          </p>
+          <h3><Move size={17} />Canvas and design</h3>
+          <p>Drag to pan, scroll or pinch to zoom. Double-click the background to fit the diagram.</p>
+          <p>Choose an element on the canvas or from the Design list. Style overrides stay separate from the source. Reset a property to inherit the diagram style.</p>
         </section>
         <section>
-          <h3>
-            <Play size={19} />
-            Tell the story
-          </h3>
-          <p>
-            Open Storyboard to add scenes. Choose what appears, what is
-            highlighted, and where the camera goes. Selecting a scene gives you
-            its settled preview; Play shows its transitions.
-          </p>
-          <p>
-            Present hides the editing panels. Drag to pan, scroll or pinch to
-            zoom, and use Fit to reset. Reduced-motion preferences are
-            respected. Export HTML for a complete presentation that works
-            offline.
-          </p>
+          <h3><Play size={17} />Scenes and playback</h3>
+          <p>Preview shows a scene after its transition. Play includes the transition. Manual advance holds each scene until you move on.</p>
+          <p>HTML preserves playback offline. Scene descriptions are public. Presenter notes stay in the editor and project backups.</p>
         </section>
         <section>
-          <h3>
-            <Save size={19} />
-            Keep control of your work
-          </h3>
-          <p>
-            The welcome screen gives you a choice each time you open Meridian.
-            Continue resumes your latest project. Home returns to this screen
-            without removing anything.
-          </p>
-          <p>
-            Edits autosave in this browser. Undo and Redo in the toolbar cover
-            source, design, headings, and scenes for the current editing
-            session. The source editor also keeps its own typing history.
-          </p>
-          <p>
-            Download a Project for a portable backup. PNG is a still image for
-            slides; SVG stays crisp at any size; HTML preserves motion and
-            scenes.
-          </p>
+          <h3><Save size={17} />Storage and backups</h3>
+          <p>Projects save in this browser. Download a project before clearing browser data or moving devices. Import opens a separate copy.</p>
+          <p>Project backups keep styles and scenes. Chart backups include filtered rows. A .mmd file contains only Mermaid source.</p>
         </section>
       </div>
+      <h3 className="guide-shortcuts"><Keyboard size={17} />Keyboard shortcuts</h3>
       <div className="shortcut-grid">
-        {[
-          ["Ctrl / ⌘ S", "Download project"],
-          ["Ctrl / ⌘ Enter", "Render now"],
-          ["Ctrl / ⌘ Z", "Undo"],
-          ["Ctrl / ⌘ Shift Z", "Redo"],
-          ["F", "Fit diagram"],
-          ["P", "Toggle presentation"],
-          ["Esc", "Exit presentation or preview"],
-          ["Space / ← / →", "Presentation playback"],
-        ].map(([keys, action]) => (
-          <span key={keys}>
-            <kbd>{keys}</kbd>
-            {action}
-          </span>
-        ))}
+        {shortcuts.map(([keys, action]) => <span key={keys}><kbd>{keys}</kbd>{action}</span>)}
       </div>
-      <p className="guide-footnote">
-        Meridian by ArbiterForge ·{" "}
-        <a
-          href="https://mermaid.js.org/intro/"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Mermaid syntax reference
-        </a>{" "}
-        · Projects stay on this device unless you export and share them.
-      </p>
     </Modal>
   );
 }

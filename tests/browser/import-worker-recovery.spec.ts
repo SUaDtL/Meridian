@@ -3,19 +3,19 @@ import { expect, test } from '@playwright/test';
 const cases = [
   {
     name: 'OpenAPI', entry: null, dialog: 'Engineering file', choose: 'OpenAPI specification',
-    read: 'Read operation facts', preview: 'Preview diagram', timeout: 'Reading OpenAPI facts timed out.',
+    read: 'Review operations', preview: 'Preview diagram', timeout: 'Reading OpenAPI facts timed out.',
     malformed: '{"openapi":"3.1.0","openapi":"3.1.0","paths":{}}',
     valid: '{"openapi":"3.1.0","paths":{"/health":{"get":{"operationId":"GetHealth"}}}}', fact: 'GET /health',
   },
   {
     name: 'JSON Schema', entry: 'Import JSON Schema', dialog: 'JSON Schema relationships', choose: 'JSON Schema files',
-    read: 'Read schema facts', preview: 'Preview schema diagram', timeout: 'Reading JSON Schema facts timed out.',
+    read: 'Review schemas', preview: 'Preview schema diagram', timeout: 'Reading JSON Schema facts timed out.',
     malformed: '{"type":"object","type":"string"}',
     valid: '{"type":"object","properties":{"status":{"type":"string"}}}', fact: 'status',
   },
   {
     name: 'Terraform', entry: 'Import Terraform JSON', dialog: 'Terraform inventory', choose: 'Terraform JSON file',
-    read: 'Read Terraform facts', preview: 'Preview inventory', timeout: 'Reading Terraform facts timed out.',
+    read: 'Review resources', preview: 'Preview inventory', timeout: 'Reading Terraform facts timed out.',
     malformed: '{"format_version":"1.0","format_version":"1.1"}',
     valid: '{"format_version":"1.1","values":{"root_module":{"resources":[{"address":"aws_a.health"}]}}}', fact: 'aws_a.health',
   },

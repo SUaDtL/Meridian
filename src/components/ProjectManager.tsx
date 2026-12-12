@@ -1,5 +1,6 @@
 import ProjectThumbnail from "./ProjectThumbnail";
-import { useMemo, useState } from "react";
+import { useRef, useState } from "react";
+import { useFocusAfterUpdate } from "../hooks/useFocusAfterUpdate";
 import {
   Copy,
   Download,
@@ -48,11 +49,10 @@ export default function ProjectManager({
   }
 
   const [pending, setPending] = useState<string | null>(null);
-  const sorted = useMemo(
-    () => [...documents].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-    [documents],
-  );
-  const matches = sorted.filter((project) =>
+  const removeTrigger = useRef<HTMLButtonElement>(null);
+  const cancelRemoval = useRef<HTMLButtonElement>(null);
+  const focusAfterUpdate = useFocusAfterUpdate(busy);
+  const matches = documents.filter((project) =>
     `${project.title} ${project.subtitle}`
       .toLowerCase()
       .includes(search.toLowerCase()),
@@ -60,14 +60,14 @@ export default function ProjectManager({
   return (
     <Modal
       title="Your projects"
-      eyebrow="SAVED IN THIS BROWSER"
       wide
       busy={busy}
       onClose={onClose}
     >
       <div className="project-toolbar">
-        <p>Pick up where you left off.</p>
-        <button className="button secondary" disabled={busy} onClick={onImport}>
+        <p>{documents.length} {documents.length === 1 ? "project" : "projects"} in this browser</p>
+        <button className="button secondary" disabled={busy} onClick={onImport}
+          title="Import a backup to open it as a separate project">
           <Upload size={15} />
           Import
         </button>
@@ -81,14 +81,14 @@ export default function ProjectManager({
           <Search size={16} />
           <input
             aria-label="Search projects"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Find a project…"
+            type="search" value={search}
+            onChange={event => { setPending(null); setSearch(event.target.value); }}
+            placeholder="Search projects"
           />
         </label>
       )}
       {inventoryStatus && matches.length > 0 && <p role="status">{inventoryStatus}</p>}
-      <div className="project-list">
+      <div className="project-list managed-projects">
         {matches.map((project) => (
           <div
             key={project.id}
@@ -111,10 +111,41 @@ export default function ProjectManager({
             {project.kind === "diagram" && <button
               className="icon-button danger" disabled={busy}
               aria-label={`Delete ${project.title || "Untitled diagram"}`}
-              onClick={() => setPending(project.id)}
+              onClick={event => {
+                removeTrigger.current = event.currentTarget;
+                setPending(project.id);
+                focusAfterUpdate(() => cancelRemoval.current);
+              }}
             >
               <Trash2 size={16} />
             </button>}
+            {pending === project.id ? (
+              <div className="delete-confirm" role="alert">
+                <p>Remove “{project.title || "Untitled diagram"}” from this browser?</p>
+                <button className="button quiet" ref={cancelRemoval} onClick={() => {
+                  setPending(null);
+                  focusAfterUpdate(() => removeTrigger.current);
+                }}>Cancel</button>
+                <button className="button danger-button" disabled={busy} onClick={() => {
+                  onRemove(project.id);
+                  setPending(null);
+                }}>Remove project</button>
+              </div>
+            ) : current?.id === project.id && (
+              <div className="project-row-actions">
+                {current.kind !== "chart" && (
+                  <button className="button quiet" disabled={busy} onClick={() => void manageCurrent("duplicate")}>
+                    <Copy size={15} />Duplicate current
+                  </button>
+                )}
+                <button className="button quiet" disabled={busy} onClick={() => void manageCurrent("download")}>
+                  <Download size={15} />Download current backup
+                </button>
+                <small>{current.kind === "chart"
+                  ? "Backups include the full dataset, even filtered rows."
+                  : "Backups include private presenter notes."}</small>
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -122,58 +153,15 @@ export default function ProjectManager({
         <p className="empty-search">
           {inventoryStatus || (documents.length
             ? "No matching projects."
-            : "Your workspace is empty. Start a new diagram or import a project.")}
+            : "No saved projects.")}
         </p>
       )}
-      {pending && (
-        <div className="delete-confirm" role="alert">
-          <p>
-            Remove “
-            {documents.find((project) => project.id === pending)?.title ||
-              "Untitled diagram"}
-            ” from this browser?
-          </p>
-          <button className="button quiet" onClick={() => setPending(null)}>
-            Keep it
-          </button>
-          <button
-            className="button danger-button" disabled={busy}
-            onClick={() => {
-              onRemove(pending);
-              setPending(null);
-            }}
-          >
-            Remove project
-          </button>
-        </div>
-      )}
       <div className="project-modal-footer">
-        {current?.kind !== "chart" && <button
-          className="button quiet"
-          disabled={!current || busy}
-          onClick={() => void manageCurrent("duplicate")}
-        >
-          <Copy size={15} />
-          Duplicate current
-        </button>}
-        <button
-          className="button quiet"
-          disabled={!current || busy}
-          onClick={() => void manageCurrent("download")}
-        >
-          <Download size={15} />
-          Download current backup
+        <button className="button quiet" disabled={busy} onClick={onCharts}>Chart projects</button>
+        <button className="button quiet" disabled={busy} onClick={onMigration}>
+          Project migration and recovery
         </button>
-        <span>{documents.length} saved projects</span>
       </div>
-      <p className="muted-note">
-        Import a backup to open it as a separate project. Diagram backups include
-        Mermaid source, styles, scenes, and private presenter notes.
-      </p>
-      <button className="button quiet" disabled={busy} onClick={onMigration}>
-        Project migration and recovery
-      </button>
-      <button className="button quiet" disabled={busy} onClick={onCharts}>Chart projects</button>
     </Modal>
   );
 }

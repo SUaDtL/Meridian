@@ -12,6 +12,7 @@ import { buildExportFrame } from "../lib/export";
 import { renderMemoryBudget, type RenderFootprint, type RenderReservation } from "../lib/render-cache";
 import type { RenderResult } from "../types";
 import Modal from "./Modal";
+import { useFocusAfterUpdate } from "../hooks/useFocusAfterUpdate";
 
 type Editor = Awaited<ReturnType<typeof openStoredProjectEditor>>;
 type Choice = DesignRecipeId | LayoutAlternativeId;
@@ -75,6 +76,8 @@ export default function V3ComparisonDialog({ mode, allowDirection, allowScopedDe
   const [view, setView] = useState<"current" | "proposed" | "both">("current");
   const active = useRef<AbortController | undefined>(undefined);
   const previewButton = useRef<HTMLButtonElement>(null);
+  const viewControls = useRef<HTMLDivElement>(null);
+  const focusAfterUpdate = useFocusAfterUpdate(working || (!!preview && !painted));
   function releaseCandidate(candidate?: Candidate) {
     if (!candidate?.preview) return;
     candidate.reservation?.release();
@@ -144,7 +147,7 @@ export default function V3ComparisonDialog({ mode, allowDirection, allowScopedDe
     work.abort();
     setBusy(false);
     setCancelled(true);
-    requestAnimationFrame(() => { if (!active.current) previewButton.current?.focus(); });
+    focusAfterUpdate(() => previewButton.current);
   }
 
   async function prepare() {
@@ -196,6 +199,10 @@ export default function V3ComparisonDialog({ mode, allowDirection, allowScopedDe
         parts: [proposal.id, candidate.rendered.result.svg, { object: image, bytes: Math.max(image.size, svg.length * 2) }],
       });
       setView("proposed");
+      focusAfterUpdate(() => {
+        viewControls.current?.scrollIntoView({ block: "start" });
+        return viewControls.current ?? previewButton.current;
+      });
     } catch (reason) {
       if (!work.signal.aborted) saveCandidate(choice, { error: reason instanceof Error ? reason.message : "This option could not be previewed." });
     } finally {
@@ -240,6 +247,8 @@ export default function V3ComparisonDialog({ mode, allowDirection, allowScopedDe
 
   const options = layout ? layoutAlternativeIds.map(readLayoutAlternative) : designRecipeIds.map(readDesignRecipe);
   const title = options.find(option => option.id === choice)!.title;
+  const layoutSettings = layout ? readLayoutAlternative(choice as LayoutAlternativeId).settings : undefined;
+  const overrides = Object.keys(editor.snapshot().design.elements).length > 0;
   function label(value: unknown) { return typeof value === "boolean" ? value ? "On" : "Off" : String(value); }
   function labelSize(evidence: ReadabilityEvidence) {
     return `${evidence.smallest === null ? "No measured labels" : `${evidence.smallest.toFixed(1)} CSS pixels for the smallest measured label`} · ${evidence.measured} measured · ${evidence.unknown} unknown`;
@@ -270,7 +279,18 @@ export default function V3ComparisonDialog({ mode, allowDirection, allowScopedDe
   if (offerTypography && enlargeLabels) scopedFields.push("eligible label sizes");
   if (offerRoleShapes && applyScopedShapes) scopedFields.push("eligible Decision shapes");
   return (
-    <Modal title={layout ? "Compare layouts" : "Explore designs"} wide onClose={onClose} busy={committing}>
+    <Modal title={layout ? "Compare layouts" : "Explore designs"} wide onClose={onClose} busy={committing}
+      footer={<div className="process-footer comparison-actions">
+        {busy && <p role="status">Rendering the {title} {mode}…</p>}
+        {cancelled && <p role="status">Preview cancelled.</p>}
+        {(error || candidates.get(choice)?.error) && <p role="alert">{error || candidates.get(choice)?.error}</p>}
+        <div className="review-actions">
+          {busy && <button className="button quiet" onClick={cancelPreview}>Cancel preview</button>}
+          {refreshRequired && <button className="button secondary" disabled={working} onClick={() => void refresh()}>Refresh saved diagram</button>}
+          <button ref={previewButton} className={`button ${preview ? "secondary" : "primary"}`} disabled={working || refreshRequired} onClick={() => void prepare()}>Preview {title}</button>
+          <button className={`button ${preview ? "primary" : "quiet"}`} disabled={!preview || !painted || working} onClick={() => void apply()}>Apply {title}</button>
+        </div>
+      </div>}>
       {!layout && <div className="heading-form">
         <label>Design scope<select value={scopeKind} disabled={working} onChange={event => {
           setScopeKind(event.target.value as DesignScope["kind"]);
@@ -315,9 +335,10 @@ export default function V3ComparisonDialog({ mode, allowDirection, allowScopedDe
         </>}
         {!allowScopedDesign && <p>Scoped recipes are available on flowcharts with explicit node declarations.</p>}
       </div>}
-      <p>{layout || scopeKind === "diagram" ? "Diagram scope · Element overrides are preserved."
-        : preserveOverrides ? `This scope uses ${new Intl.ListFormat("en").format(scopedFields)}.`
-          : "The preview lists the node paint overrides this recipe will clear."}</p>
+      {layout || scopeKind === "diagram" ? (
+        overrides && <p className="muted-note">Element overrides are preserved.</p>
+      ) : <p className="muted-note">{preserveOverrides ? `This scope uses ${new Intl.ListFormat("en").format(scopedFields)}.`
+        : "The preview lists the node paint overrides this recipe will clear."}</p>}
       <div className="recipe-options" role="group" aria-label={layout ? "Layout alternatives" : "Design recipes"}>
         {options.map(option => {
           return <button className="button secondary" key={option.id} aria-pressed={choice === option.id} disabled={working}
@@ -337,15 +358,20 @@ export default function V3ComparisonDialog({ mode, allowDirection, allowScopedDe
         </select></label>
         {!allowDirection && <p className="muted-note">Direction changes are available for flat flowcharts with explicit node declarations.</p>}
       </div>}
-      <div className="recovery-actions" role="group" aria-label="Comparison view">
+      {layoutSettings && <details className="layout-details">
+        <summary>Layout settings</summary>
+        <p>Layout engine · {layoutSettings.layout === "elk" ? "ELK" : "Dagre"}</p>
+        <p>Spacing · {layoutSettings.spacing} · Connector curve · {layoutSettings.curve}</p>
+      </details>}
+      {preview && <div ref={viewControls} tabIndex={-1} className="recovery-actions comparison-views" role="group" aria-label="Comparison view">
         <button className="button quiet" aria-pressed={view === "current"} onClick={() => setView("current")}>Current</button>
-        <button className="button quiet" aria-pressed={view === "proposed"} disabled={!preview} onClick={() => setView("proposed")}>Proposed</button>
-        <button className="button quiet" aria-pressed={view === "both"} disabled={!preview} onClick={() => setView("both")}>Side by side</button>
-      </div>
+        <button className="button quiet" aria-pressed={view === "proposed"} onClick={() => setView("proposed")}>Proposed</button>
+        <button className="button quiet" aria-pressed={view === "both"} onClick={() => setView("both")}>Side by side</button>
+      </div>}
       <div className={view === "both" ? "comparison-pair" : "migration-preview"}>
         <figure hidden={view === "proposed"}>
           <img style={view === "both" && preview ? {width: 100 * currentSize.width / Math.max(currentSize.width, preview.width) + "%"} : undefined} src={currentUrl} alt="Current diagram design" />
-          <figcaption>Current frame · {currentSize.width} × {currentSize.height}</figcaption>
+          {preview && <figcaption>Current frame · {currentSize.width} × {currentSize.height}</figcaption>}
         </figure>
         {preview && <figure hidden={view === "current"}>
           <img style={view === "both" ? {width: 100 * preview.width / Math.max(currentSize.width, preview.width) + "%"} : undefined} key={preview.url} src={preview.url} alt={`Proposed ${title} ${mode}`} onLoad={() => setPainted(true)} onError={() => {
@@ -390,15 +416,6 @@ export default function V3ComparisonDialog({ mode, allowDirection, allowScopedDe
           {comparisonNote && <p>{comparisonNote}</p>}
         </> : <p>Not fully measured. The route comparison did not produce measurements.</p>}
       </section>}
-      {busy && <p role="status">Rendering the {title} {mode}…</p>}
-      {cancelled && <p role="status">Preview cancelled. Your choices are ready to preview again.</p>}
-      {(error || candidates.get(choice)?.error) && <p role="alert">{error || candidates.get(choice)?.error}</p>}
-      <div className="dialog-actions">
-        {busy && <button className="button quiet" onClick={cancelPreview}>Cancel preview</button>}
-        {refreshRequired && <button className="button secondary" disabled={working} onClick={() => void refresh()}>Refresh saved diagram</button>}
-        <button ref={previewButton} className="button secondary" disabled={working || refreshRequired} onClick={() => void prepare()}>Preview {title}</button>
-        <button className="button primary" disabled={!preview || !painted || working} onClick={() => void apply()}>Apply {title}</button>
-      </div>
     </Modal>
   );
 }

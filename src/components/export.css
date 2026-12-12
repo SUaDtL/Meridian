@@ -1,0 +1,93 @@
+.export-workspace {
+  display: grid;
+  grid-template-columns: minmax(175px, 23%) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.export-format-grid { display: grid; gap: 4px; }
+.export-format {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  color: #c0d3d8;
+  font-weight: 500;
+  text-align: left;
+  font-size: 14px;
+}
+.export-format svg { flex: none; color: #9fc5b9; }
+.export-format span { margin-right: auto; }
+.export-format:hover { background: #203439; }
+.export-format[aria-pressed="true"] {
+  color: #ddf5ec;
+  background: #27473f;
+  box-shadow: inset 0 0 0 1px #508976;
+}
+.export-settings, .export-options { min-width: 0; }
+.export-settings > p:first-child { margin-top: 8px; }
+.export-options { padding: 0; margin: 0; border: 0; }
+.export-options > label:not(.check-label) {
+  display: grid;
+  grid-template-columns: 8em minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  color: #c2d6d6;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.export-options label select { min-height: 38px; font-size: 13px; width: 100%; }
+.export-options .check-label { margin-block: 8px; min-height: 32px; }
+.export-options .check-label small { margin-top: 0; font-size: 12px; color: #a5bdc2; }
+.export-proof {
+  margin: 0 0 14px;
+  height: clamp(136px, 26svh, 228px);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0e181d;
+  box-shadow: inset 0 0 0 1px #ffffff14;
+}
+.export-proof img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.export-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #adc3c7;
+  font-size: 13px;
+}
+.export-info {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  gap: 12px;
+}
+.export-info > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.export-info strong { flex: none; font-variant-numeric: tabular-nums; color: #d1e7e3; font-weight: 550; }
+.export-warning { color: #ffce9e; margin-block: 8px; font-size: 13px; }
+.export-measurements { color: #a6bfc1; font-size: 13px; margin-top: 6px; }
+.export-measurements summary { padding-block: 4px; width: fit-content; }
+.export-measurements p { margin: 4px 0 0; }
+.export-recovery { display: flex; align-items: start; gap: 10px; }
+.export-recovery > svg { flex: none; margin-top: 2px; color: #ffce9e; }
+.export-recovery p { margin-top: 4px; }
+.export-bottom .button { flex: none; max-width: 100%; white-space: normal; }
+.modal-footer .inline-error { margin-top: 0; max-height: 20svh; overflow: auto; }
+@media (max-width: 680px) {
+  .export-workspace { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .export-format-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .export-format { gap: 8px; padding-inline: 10px; min-height: 40px; font-size: 13px; }
+  .export-proof { height: clamp(110px, 17svh, 158px); }
+  .export-options .check-label { min-height: 40px; margin-block: 4px; }
+  .export-options label select, .export-bottom .button { min-height: 44px; }
+}
+@media (max-width: 480px) {
+  .export-options > label:not(.check-label) { grid-template-columns: 1fr; gap: 5px; }
+  .export-bottom { flex-direction: column; align-items: stretch; gap: 6px; }
+  .export-info { flex: auto; justify-content: space-between; gap: 6px; }
+}
+@media (max-width: 380px) {
+  .export-format svg:first-child { display: none; }
+}

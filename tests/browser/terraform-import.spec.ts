@@ -22,7 +22,7 @@ test('resumes a reviewed Terraform scope with declared references and address-on
       ] } },
     })),
   });
-  await dialog.getByRole('button', { name: 'Read Terraform facts' }).click();
+  await dialog.getByRole('button', { name: 'Review resources' }).click();
   await dialog.getByRole('checkbox', { name: 'aws_a.app', exact: true }).check();
   await expect(dialog.getByText(/1 inventory address without an exact configuration address/)).toBeVisible();
   await dialog.getByRole('checkbox', { name: 'aws_b.data[0]', exact: true }).check();

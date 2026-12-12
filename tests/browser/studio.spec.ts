@@ -102,7 +102,7 @@ test('source and selected theme survive an actual page reload', async ({ page })
   await expect(page.locator('.cm-content')).toContainText('alpha[Client]');
   await expect(page.locator(`${DRAWING} [data-node-key="alpha"]`)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Porcelain', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.canvas-theme-name')).toHaveText('Porcelain');
+  await expect(page.locator('[data-meridian-export] > rect').first()).toHaveAttribute('fill', '#F3F3EF');
 });
 
 test('SVG and PNG downloads have valid dimensions; exported HTML works offline with pause and replay', async ({ page, browser }) => {
@@ -208,7 +208,7 @@ test('mobile panels and reduced-motion presentation remain usable', async ({ pag
   await page.getByRole('button', { name: 'Porcelain', exact: true }).click();
   await page.getByRole('button', { name: 'Canvas', exact: true }).click();
   await ready(page);
-  await expect(page.locator('.canvas-theme-name')).toHaveText('Porcelain');
+  await expect(page.locator('[data-meridian-export] > rect').first()).toHaveAttribute('fill', '#F3F3EF');
   await page.keyboard.press('p');
   await expect(page.locator('.studio')).toHaveClass(/is-presenting/);
   await page.keyboard.press('Escape');

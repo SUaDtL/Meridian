@@ -35,7 +35,7 @@ test('resumes reviewed OpenAPI operations and keeps precise provenance without t
     })),
   });
   await dialog.getByLabel('Virtual path').fill('specifications/service.json');
-  await dialog.getByRole('button', { name: 'Read operation facts' }).click();
+  await dialog.getByRole('button', { name: 'Review operations' }).click();
   await expect(dialog.getByText(/Unresolved referenced path items: 1/)).toBeVisible();
   await dialog.getByRole('checkbox', { name: 'GET /pets/{id}' }).check();
   await dialog.getByLabel('Display label').fill('Read one pet');
@@ -90,6 +90,7 @@ test('resumes reviewed OpenAPI operations and keeps precise provenance without t
   await dialog.getByRole('button', { name: 'Create new diagram' }).click();
   await page.getByRole('button', { name: 'Authoring tools', exact: true }).click();
   const live = page.getByRole('dialog', { name: 'Pet operation reference' });
+  await live.getByRole('button', { name: 'Canvas', exact: true }).click();
   await expect(live.getByRole('img', { name: 'Diagram preview for Pet operation reference' })).toBeVisible();
   const [download] = await Promise.all([page.waitForEvent('download'), live.getByRole('button', { name: 'Download v3 project' }).click()]);
   const path = await download.path();
@@ -122,7 +123,7 @@ test('recovers from invalid YAML and creates a reviewed operation diagram from o
     await dialog.getByLabel('OpenAPI specification').setInputFiles({
       name: 'service.yaml', mimeType: 'application/yaml', buffer: Buffer.from(source),
     });
-    await dialog.getByRole('button', { name: 'Read operation facts' }).click();
+    await dialog.getByRole('button', { name: 'Review operations' }).click();
   }
   await openYaml('openapi: 3.1.0\npaths: {}\npaths: {}');
   await expect(dialog.getByRole('alert')).toContainText('repeated mapping key');
@@ -138,6 +139,7 @@ test('recovers from invalid YAML and creates a reviewed operation diagram from o
   await dialog.getByRole('button', { name: 'Create new diagram' }).click();
   await page.getByRole('button', { name: 'Authoring tools', exact: true }).click();
   const live = page.getByRole('dialog', { name: 'Entry operations' });
+  await live.getByRole('button', { name: 'Canvas', exact: true }).click();
   await expect(live.getByRole('img', { name: 'Diagram preview for Entry operations' })).toBeVisible();
   const [file] = await Promise.all([page.waitForEvent('download'), live.getByRole('button', { name: 'Download v3 project' }).click()]);
   const path = await file.path();
@@ -180,7 +182,7 @@ test('reviews same-file OpenAPI schema references with exact provenance and no e
     ].join('\n')),
   });
   await dialog.getByLabel('Virtual path').fill('services/models.yaml');
-  await dialog.getByRole('button', { name: 'Read schema facts' }).click();
+  await dialog.getByRole('button', { name: 'Review schemas' }).click();
   await expect(dialog.getByText(/2 resolved references · 1 unresolved reference/)).toBeVisible();
   await dialog.getByRole('checkbox', { name: 'Account', exact: true }).check();
   await dialog.getByRole('textbox', { name: 'Display label' }).fill('Account record');
@@ -263,7 +265,7 @@ test('requires reviewed distinct virtual paths and retains provenance across sup
   await dialog.getByLabel('OpenAPI specification').setInputFiles([first, second].map(spec => ({
     name: 'models.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(spec)),
   })));
-  const read = dialog.getByRole('button', { name: 'Read schema facts' });
+  const read = dialog.getByRole('button', { name: 'Review schemas' });
   await read.click();
   await expect(dialog.getByRole('alert')).toContainText('Assign a distinct virtual path');
   await dialog.getByRole('textbox', { name: 'Virtual path 1 for models.json' }).fill('api/models.json');
@@ -304,7 +306,7 @@ test('re-imports changed OpenAPI facts as an independent project after a manual 
       })),
     });
     await wizard.getByLabel('Virtual path').fill('api/account.json');
-    await wizard.getByRole('button', { name: 'Read operation facts' }).click();
+    await wizard.getByRole('button', { name: 'Review operations' }).click();
     await wizard.getByRole('checkbox', { name: `GET ${route}` }).check();
     await wizard.getByLabel('Diagram title').fill(title);
     await wizard.getByRole('button', { name: 'Preview diagram' }).click();
@@ -382,7 +384,7 @@ test('names unsupported OpenAPI schema dialect locations and keeps dynamic refer
       LocalOverride: { $schema: 'https://schema.invalid/local', $ref: '#/components/schemas/Account' },
     } } }),
   ]);
-  await dialog.getByRole('button', { name: 'Read schema facts' }).click();
+  await dialog.getByRole('button', { name: 'Review schemas' }).click();
   await expect(dialog.getByText('0 resolved references · 1 unresolved reference · 3 unsupported schema locations')).toBeVisible();
   await dialog.getByText('3 unsupported dialect declarations', { exact: true }).press('Enter');
   for (const location of ['legacy-dialect.json · /jsonSchemaDialect',
