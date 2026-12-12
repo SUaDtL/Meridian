@@ -36,6 +36,9 @@ async function send(path: string, options?: RequestInit) {
 
 function post(path: string, session: Session, body: object, signal?: AbortSignal, requestId?: string) {
   return send(path, {
+    // An empty referrer can null Origin on POST in Firefox and WebKit. Only
+    // send the site origin to our own API, never the page path or query.
+    referrerPolicy: 'strict-origin',
     method: 'POST', signal, body: JSON.stringify(body), headers: {
       'Content-Type': 'application/json', 'X-CSRF-Token': session.csrfToken,
       ...(requestId ? { 'Idempotency-Key': requestId } : {}),
@@ -109,6 +112,8 @@ const states: Record<string, string> = {
 };
 
 async function readOutcome(response: Response, file: ReviewedFile): Promise<Outcome> {
+  // A session can end before the service returns a JSON response.
+  if (response.status === 401) return { signedOut: true, message: '' };
   const value = record(await response.json());
   let message = typeof value.state === 'string' && Object.hasOwn(states, value.state) ? states[value.state] : undefined;
   if (!response.ok && value.state !== 'uncertain' && typeof value.message === 'string') message = value.message.slice(0, 500);
@@ -124,7 +129,7 @@ async function readOutcome(response: Response, file: ReviewedFile): Promise<Outc
     }
   }
   if (!response.ok || value.state !== 'succeeded' || value.resultAvailable !== true) {
-    return { message, signedOut: response.status === 401 };
+    return { message };
   }
   const { request, requestHash } = file;
   if (value.requestId !== request.requestId || value.requestHash !== requestHash) throw new Error('The result is for a different request.');

@@ -16,7 +16,7 @@ const node = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const neighbor = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 export const operation = { op: 'setNodeLabel', targetId: node, label: 'Reviewed label' };
 
-export async function companionFixture(origin: string) {
+export async function companionFixture(origin: string, dailyAllowance = 38n) {
   const now = Date.now;
   const time = now();
   const timestamp = time.toString(16).padStart(12, '0');
@@ -34,7 +34,9 @@ export async function companionFixture(origin: string) {
   };
   const bytes = Buffer.from(JSON.stringify(request));
   const { requestHash } = await parseCompanionRequest(bytes);
-  const ledger = new CompanionAdmissionLedger(':memory:', { pricePolicy: policy, dailySubjectMicrousd: 38n, dailyGlobalMicrousd: 38n });
+  const ledger = new CompanionAdmissionLedger(':memory:', {
+    pricePolicy: policy, dailySubjectMicrousd: dailyAllowance, dailyGlobalMicrousd: dailyAllowance,
+  });
   const key = await crypto.subtle.generateKey({ name: 'HMAC', hash: 'SHA-256', length: 256 }, false, ['sign', 'verify']);
   const keys = new Map([['fixture', key]]);
   const resultKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
@@ -55,12 +57,12 @@ export async function companionFixture(origin: string) {
     async authenticate() {
       if (!signedIn) return null;
       return { subjectBinding: subject, csrfToken: csrf, serviceEnabled: true, disabledReason: null, modelLabel: 'Isolated model fixture',
-        pricePolicy: policy, subjectAllowance: { remainingMicrousd: '38', resetsAt: new Date(time + 86_400_000).toISOString(),
+        pricePolicy: policy, subjectAllowance: { remainingMicrousd: dailyAllowance.toString(), resetsAt: new Date(time + 86_400_000).toISOString(),
           generationStartsPerMinute: 5, concurrentLimit: 2 }, globalCapacityAvailable: true,
         sessionIdleExpiresAt: new Date(time + 60_000).toISOString(), sessionAbsoluteExpiresAt: new Date(time + 60_000).toISOString() };
     },
     async logout() { signedIn = false; },
   });
   return { request, bytes, requestHash, api, done, completed, settled,
-    providerCalls: () => providerCalls, close: () => ledger.close() };
+    providerCalls: () => providerCalls, expire: () => { signedIn = false; }, close: () => ledger.close() };
 }
