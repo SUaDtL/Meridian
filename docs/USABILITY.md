@@ -1,76 +1,65 @@
-# Studio usability pass
+# Using the studio
 
-This pass makes the existing diagram and presentation features easier to discover, more predictable to edit, and cheaper to update. The retained product model is Mermaid source plus visual and presentation metadata. Projects and exports remain portable and local to the browser.
+Use a project backup to continue editing in another browser or on another computer. For a Mermaid diagram, the backup keeps the source, design settings, scenes and private presenter notes together.
 
 ## Entry and everyday work
 
-Meridian now opens on a welcome screen. A new visit has three explicit choices: **Start from scratch**, **Browse examples**, and **Import a project or Mermaid file**. Starting from scratch creates an empty source document and an instructional canvas. It does not insert a sample graph. Examples are searchable by title, description, and diagram category, and each opens as a separate project.
+Home and **New** share the same starting points. Open an empty Mermaid document, enter process steps or relationships, chart a dataset, choose a component, review an engineering file, browse examples or import a project. The first visit shows four example drawings. Each opens as a separate project. The gallery searches titles, descriptions and diagram categories.
 
-Returning users see **Continue** for the previously active project plus recent projects. Home returns here without discarding work. Project management offers search, import, a new-project chooser, duplication, downloads, and removal. Removing the final project returns to an empty workspace. An immediate Undo restores a deleted project.
+With saved work, recent projects replace the four examples and come first on a phone. **Continue** and the current row in **Manage projects** refer to the same project, including after removal, Undo and reload. Home lists up to six projects and offers search across the full list when there are more than three. **Manage projects** includes import, duplication, backups and removal. Removing the last project returns to an empty workspace. **Undo** restores the removed project and stays available while focused.
 
-The heading has one shared editor. Click the title or subtitle on the canvas, or the pencil beside the project name. The dialog focuses the chosen field, supports Enter to apply and Escape to cancel, and controls whether the heading appears on the canvas. The inspector links to this editor instead of maintaining a second set of title fields. A heading change updates framing without relaying out the diagram. Long headings are measured against the export frame so wide letters do not overflow.
+An empty Mermaid document opens with the desktop editor focused or the Source panel active on a phone. Existing drawings open on Canvas on a phone.
+
+On a desktop, drag a panel divider or focus it and use the left and right arrow keys. Each press moves the divider by 16 pixels within the available space. Double-click the divider or press Home to restore automatic width. In high contrast, outlines mark selected controls and the theme samples retain their colors.
+
+Choose the title or subtitle on the drawing, the pencil beside the project name or the heading control in the inspector. The same editor opens with the chosen field focused. Press Enter to apply or Escape to cancel. The editor also controls whether the heading appears in the frame. Heading changes leave the diagram layout intact. Long titles are measured against the available export width.
 
 ## Reversible editing and persistence
 
-The toolbar exposes Undo and Redo for the current project editing session. Whole-document snapshots make a preset or style reset atomic. Rapid typing and changes to the same control are grouped; changes to different element properties and scene structure remain distinct. History is bounded to 50 entries and an estimated 8 MB. Switching projects starts a new edit history; source editor typing retains its native CodeMirror undo behavior. History is not a permanent revision archive.
+Undo and Redo cover the current editing session. Applying a preset or resetting styles takes one Undo. Consecutive edits to the same field are grouped. Changes to different properties and changes to scene structure stay separate. History holds up to 50 entries within an estimated 8 MB. Switching projects starts a fresh history. The source editor also supports its native text undo.
 
-Workspace state, persistence, and diagram rendering are separate modules. Autosave runs only when the workspace changes and flushes dirty state when the page is hidden. Opening the welcome screen does not write fabricated projects. Save failures are shown as failures. An unreadable saved workspace is retained, with options to download its original bytes, import a backup, or explicitly use the current in-memory workspace. Changes from another tab pause autosave and offer a controlled reload.
+Autosave runs when the workspace changes and flushes dirty state when the page is hidden. Opening Home creates no projects. An unreadable saved workspace is retained, with options to download its original bytes, import a backup, or explicitly use the current in-memory workspace. Changes from another tab pause autosave and offer a controlled reload. **Quick guide** covers browser storage, backup contents, gestures, playback and keyboard shortcuts.
 
-If an editing tool fails to load, the application keeps the workspace available and provides project download, Home, and Reload actions. Error notifications use an error treatment rather than a success checkmark. Notifications and Undo actions stay inside an open dialog's focus boundary; outside dialogs, notifications sit above the canvas controls.
+If an editing tool fails to load, **Back to home** and **Reload Meridian** remain available. **Download project** appears for the affected Studio document only. Error notifications and Undo stay inside an open dialog's focus boundary. Outside dialogs, notifications sit above the canvas controls.
+
+## Build a process or system map
+
+**Build with guidance** accepts one process step per line. Leading bullets and numbering followed by a space are removed. Unreviewed input stays in this session. **Review connections** checks the list and saves a local draft when storage is available. A saved draft shows its expiry. To switch project types after typing, close the dialog and choose another starting point from Home or **New**.
+
+Process and relationship imports lead to a review before creation. The drawing comes first, with source details available for comparison. **Edit Mermaid source** in a guided project keeps a draft until you preview and apply it. After each edit, preview the new drawing before applying it. **Outline** exposes bulk edits when there is a selection and counts selected elements hidden by a filter.
+
+## Tables and charts
+
+Pasting data clears the previous file selection. Meridian reads the file extension or the first unquoted separator in a pasted header. A manual separator choice stays in effect while editing. If a replacement relationship file is too large or unreadable, **Read previous table** keeps the earlier input available.
+
+The chart builder separates column types, field mapping and review. Refresh the mapping preview before accepting a change. Use **Displayed values** for the numbers in the chart and **Source data** for the rows behind them. Chart projects retain all rows in the chosen columns, including rows hidden by filters. **Storage details** opens when the dataset or project reaches 90% of its size limit.
 
 ## Design controls
 
-The inspector has two scopes: **Diagram** and **Selected**. The element picker stays available, with search on larger diagrams. Theme choices stay visible; preset choices use a compact disclosure; Layout, Effects, and Canvas controls are progressively disclosed. This reduces the length of the initial panel while retaining the full feature set.
+Use **Diagram** for project-wide styles or **Selected** for an individual element. The element picker supports search on larger drawings. Themes stay visible. **Connections & layout**, **Canvas & frame** and **Design presets** open when needed.
 
-Selected-element fields read the actual rendered appearance when no override exists. This fixes misleading inherited font sizes and decimal line weights. Each property can return to inheritance independently. Numeric fields retain a draft while typing and commit valid values; hexadecimal color fields validate before applying. Quick fills and the main fill control share one style operation. Existing node accents remain readable and resettable without a competing new accent workflow. Unlabeled connections explain why text styling is unavailable.
+The inspector shows the rendered value for properties without an override. Each property can return to its inherited value independently. Numeric and hexadecimal color fields keep a draft until the value is valid. Quick fills and the main fill control update the same property. Existing node accents can be inspected and reset. Unlabeled connections explain why text styling is unavailable.
 
-Presets, layout refinement, and selected-style resets apply as one document update. Source-authored group borders survive typography changes. Frame and effects edits preserve the Infrastructure preset's routing mode; the inspector identifies modified preset settings. Supported source and diagram capabilities still determine which controls are shown.
+Presets, layout refinement and selected-style resets each apply as one update. Authored group borders survive typography changes. Frame and effects edits preserve the Infrastructure preset’s routing mode. The inspector marks modified presets and limits the options to those supported by the active drawing.
 
 ## Storyboard and presentation
 
-Selecting a scene previews its settled composition. Previous/Next use that same behavior while paused; during playback they begin the destination scene's entrance. Timeline scrubbing remains an exact time seek. The editor identifies the current preview and keeps selection aligned with navigation. Active playback provides a Pause-to-edit action so changing fields cannot silently fight the playhead.
+Selecting a scene shows its final frame. Previous and Next do the same while paused. During playback, they begin the selected scene’s entrance. Scrubbing moves directly to the selected time. Pause playback to edit a scene.
 
-Duration and transition fields accept a complete draft instead of clamping each keystroke. Enter or blur commits; Escape restores the previous value. Scene deletion and explicit removal of missing targets have Undo. Missing IDs are retained unless the user chooses cleanup. Target lists mount when opened, show a bounded page of results, and support search and canvas selection.
+Type a complete duration or transition value. Press Enter or leave the field to commit it. Escape restores the previous value. Scene deletion and removal of missing targets support Undo. Missing targets stay in the project until you remove them. You can choose targets on the canvas or search the list.
 
-On mobile, Preview this scene opens Canvas. Present can start from Story and returns to that panel on exit. Inactive panels are hidden and inert so keyboard focus cannot move behind them. The stage restores the editing camera after presentation. Reduced-motion preferences continue to suppress moving effects while retaining scene contents.
+On mobile, **Preview** opens Canvas. **Present** can start from Story and returns to that panel on exit. Inactive panels are hidden and inert so keyboard focus stays in the active panel. The stage restores the editing camera after presentation. Reduced motion suppresses moving effects while retaining scene contents. The scene list appears when there is more than one scene. Descriptions are public. Presenter notes stay in the editor and project backups.
 
 ## Exports
 
-Export formats describe their purpose: a still PNG, scalable SVG, offline HTML presentation, editable Project, or Mermaid source. PNG resolution shows its exact final dimensions and identifies browser size limits before download. The calculation is shared with rasterization. A stale render offers Render now; a syntax error or blank source offers Open source. Project and source downloads remain available. Busy exports disable conflicting actions and dialog closure.
+**Export diagram** offers PNG, SVG, HTML, PDF, PowerPoint, Project, Text outline and Mermaid. Options change with the selected format. The filename and download action remain in view while the options scroll. PNG reports exact output dimensions and browser size limits. Readability uses the intended viewing width. A stale drawing offers **Render now**. **Open source** leads back to a blank or invalid document. You can back up the project even if the diagram cannot render. Choose **Project** if a text encoding error prevents a Mermaid download. During export the dialog stays open until the file is ready or an error appears.
 
-## Removed duplicate work
+## Assistant requests
 
-Application entry, the studio, project persistence, render lifecycle, and focused dialogs have separate responsibilities. Home and the new-project dialog share the same start choices. Heading edits share one form. Downloads share one Blob lifecycle and filename helper. Inspector fields share control implementations. PNG sizing is calculated once. Studio preview and HTML export share one self-contained storyboard runtime.
+The optional companion opens a request file locally. Check the filename, scope, permitted edits and maximum charge before authorizing **Generate proposal**. **Check status** uses the request ID. **Stop waiting** ends the wait in this tab. A provider may still finish the request and charge for it. Review any downloaded proposal in Meridian before applying its changes.
 
-Rendering now separates frame updates, decoration, and Mermaid layout. Latest-only scheduling drops obsolete waiting work, and bounded caches reuse sanitized layouts and completed results. Frame building returns SVG and dimensions together. Scene edits keep the existing SVG DOM, and playback precomputes target lookups and avoids redundant static writes. Source editor configuration and callback identities stay stable. See [PERFORMANCE.md](PERFORMANCE.md) for measurements and limits.
+If the service confirms that your session has expired, the companion clears the selected file, authorization and proposal. Sign in again and reopen the request file to check its status. A temporary outage leaves a recovered proposal available to download.
 
-## Verification and limits
+## Further reading
 
-The production browser suite covers these workflows using isolated projects, so validation does not modify a user's real browser workspace. Existing six-theme and ten-example pixel comparisons remain in place. Local unit/build/integrity checks and the GitHub browser workflow are separate evidence; a local browser launch failure is never reported as a passed browser test.
-
-Automated UI coverage uses pinned Chromium. Physical touch hardware, screen-reader behavior, and Safari/Firefox still need device-specific validation. Loading-byte reductions and eliminated render work are measurable. Frame rate and load time depend on the device and document.
-
-## Manual acceptance sessions
-
-Record the Meridian build SHA, device model, OS, browser, screen reader version, input method, viewport and zoom for each run. Start with a clean browser profile and a fresh copy of the fixture for each comparison. Use a desktop screen reader and a phone screen reader with touch. Also run keyboard-only, touch without dragging, 200% zoom, forced colors or the platform high-contrast setting, and reduced motion. Record the action, control or announcement where each error occurred and how the participant recovered.
-
-| Task | Expected evidence |
-| --- | --- |
-| Create a five-step process, branch to Approve or Reject and join at End | Both routes reach End. Any proposed cross-branch connection is noticed and reviewed. Reorder, branch and join with keyboard and tap controls. |
-| Rename and connect two nodes with the same visible label | The author can distinguish endpoints, identify a deliberately wrong endpoint, return from the review dialog and keep the intended selection. |
-| Filter a bulk selection, fix low contrast and compare two layouts | Hidden selections are discoverable and the retained scope is correct. The author can explain the tradeoff between fewer crossings and smaller viewed labels. |
-| Insert a component through a named port and generate a group story | The chosen port, scene visibility and path are understood. Playback settles with reduced motion and the focus return is logical. |
-| Recover a stale preview and export the accepted project | A second tab edits the document after preview. The author notices the refusal, keeps the review inputs, rebuilds the preview, and reopens the accepted local export. |
-| Read a chart in studio and downloaded HTML with the network disabled | The author identifies the two axes, units, one value and its aggregation from the chart and displayed-values table. Source data is a separate view. |
-
-For the chart task, import the CSV below. Confirm Requests as a number, set its unit to requests, and enable **Treat empty fields as missing**. Choose a bar chart with Team on the category axis and Requests on the value axis. Aggregate duplicate categories with Sum and set the Y domain to 0–0.4. Ask the author to find North, explain the contribution of the missing value, and identify that South is outside the domain. North is 0.3 requests from two present values across three source rows. South remains in the displayed-values table with its exclusion status.
-
-```csv
-Team,Requests
-North,0.1
-North,0.2
-North,
-South,0.5
-```
-
-Recruit 8–12 consenting participants across Mermaid novices, occasional technical authors and experienced authors, including people who use accessibility features. Counterbalance equivalent archived-app and current-build tasks and preserve each task’s start conditions. For each attempt record completion, topology correctness, wrong-endpoint detection, recovery, abandonment, confidence and elapsed time. Keep observations deidentified. Run the assistant file-flow comparison on the approved pilot separately and include file handling, sign-in and stale recovery in the timing.
+See the [interface review](reviews/2026-12-12-interface-review.md) for the design decisions and the [performance notes](PERFORMANCE.md) for details on loading, rendering and caching.

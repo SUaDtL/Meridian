@@ -7,7 +7,7 @@ A presentation-grade, browser-based Mermaid diagram studio. Meridian turns famil
 ## Features
 
 - React and TypeScript studio using pinned Mermaid 12.3.0.
-- A welcome screen with an empty-canvas start, searchable examples, file import, and recent-project continuation.
+- Home opens recent work, Mermaid, guided processes, relationship tables, charts, components, engineering files, examples and project imports.
 - Direct canvas heading editing and bounded session undo/redo for source, design, headings, and scenes.
 - Live source editing with last-known-good recovery when syntax is incomplete.
 - Ten examples, six themes, node accents and spotlight, layout controls, pan/zoom, presentation mode, and replay.
@@ -83,4 +83,4 @@ The workflow validates pull requests and deploys only a successful push or manua
 
 The preview remains `noindex`. There is no `CNAME` or custom-domain automation. Hosted code loads only from this site's local assets; the Content Security Policy disallows runtime data connections. The optional portable application instead authorizes its embedded module with an exact SHA-256 hash. Autosaves remain in the visitor's browser.
 
-See [the usability pass](docs/USABILITY.md) for workflow decisions and [performance evidence](docs/PERFORMANCE.md) for loading boundaries, caching, cancellation, and verification.
+See [Using the studio](docs/USABILITY.md) for editing, review and export workflows, the [interface review](docs/reviews/2026-12-12-interface-review.md) for findings and measurements, and [performance evidence](docs/PERFORMANCE.md) for loading and rendering behavior.
