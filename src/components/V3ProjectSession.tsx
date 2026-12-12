@@ -1,3 +1,4 @@
+import { Download, FolderOpen, ListTree, Redo2, Search, Undo2 } from "lucide-react";
 import { authoringCommands, nodeLabelSourceRequirement } from "../lib/authoring/command-catalog";
 import { StudioWorkspace, type StudioNavigation } from "../Studio";
 import type { DocumentPatch } from "../lib/workspace";
@@ -112,7 +113,7 @@ export default function V3ProjectSession({ id, onBack, onOpenCopy, navigation, i
   const [designReset, setDesignReset] = useState<{ selection: ReadonlySet<string>; hidden: number; field?: RolePaintField }>();
   const [deleteConnections, setDeleteConnections] = useState<{ ids: string[]; hidden: number }>();
   const [groupMembers, setGroupMembers] = useState<{ ids: string[]; hidden: number }>();
-  const [mobilePanel, setMobilePanel] = useState<WorkspacePanel>("Canvas");
+  const [mobilePanel, setMobilePanel] = useState<WorkspacePanel>(navigation ? "Build" : "Canvas");
   const canvasPanelButton = useRef<HTMLButtonElement>(null);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [restoredOutline, setRestoredOutline] = useState<OutlineView>();
@@ -728,9 +729,47 @@ export default function V3ProjectSession({ id, onBack, onOpenCopy, navigation, i
         }, editSource: targetTable ? () => setEditSource(true) : undefined, editHeading: openHeading, export: () => setExportOpen(true),
           tools: () => setToolsOpen(true), select: key => setOutlineSelection(new Set(key ? [key] : [])), rename: renameNode, table: targetTable }} />}
       {(!navigation || toolsOpen || !project || needsRecovery) && <Modal title={project ? title : "Open v3 project"} wide onClose={navigation && project && !needsRecovery ? () => setToolsOpen(false) : close} busy={busy}>
+        {error && <p role="alert">{error}</p>}
         {!project && !error && <p role="status">Checking the saved project…</p>}
         {project && (
           <>
+            {needsRecovery && <section className="author-recovery" aria-label="Unsaved changes">
+              <p role="alert">{save?.message}</p>
+              <div className="recovery-actions">
+                <button className="button primary" disabled={busy} onClick={downloadProject}>Download my changes</button>
+                {save?.phase === "error" && <button className="button secondary" disabled={busy}
+                  onClick={() => void run(async () => {
+                    setConfirmReload(false);
+                    await editor.current?.retrySave();
+                  })}>Retry save</button>}
+                {!confirmReload && <button className="button secondary" disabled={busy}
+                  onClick={() => setConfirmReload(true)}>Reload saved version</button>}
+                {confirmReload && (
+                  <>
+                    <button className="button quiet" disabled={busy} onClick={() => setConfirmReload(false)}>Cancel reload</button>
+                    <button className="button secondary" disabled={busy} onClick={() => void run(async () => {
+                      const next = await openStoredProjectEditor(connection.current!, id, setSave);
+                      adoptEditor(next);
+                      setConfirmReload(false);
+                    })}>Discard unsaved changes and reload</button>
+                  </>
+                )}
+                <button className="button secondary" disabled={busy} onClick={() => void run(async () => {
+                  await saveWorkspaceProjectCopy(connection.current!, editor.current!.snapshot());
+                  onBack();
+                })}>Save my changes as a new project</button>
+              </div>
+            </section>}
+            <div className="author-toolbar">
+              <button className="button quiet" disabled={busy} aria-keyshortcuts="Control+K Meta+K" onClick={() => setCommandsOpen(true)}>
+                <Search size={16} />Commands
+              </button>
+              <button className="icon-button" aria-label="Undo" title="Undo" disabled={busy || !editor.current?.canUndo()} onClick={() => changeHistory("undo")}><Undo2 size={16} /></button>
+              <button className="icon-button" aria-label="Redo" title="Redo" disabled={busy || !editor.current?.canRedo()} onClick={() => changeHistory("redo")}><Redo2 size={16} /></button>
+              <span role="status">{save?.phase === "saved" ? "Saved in this browser."
+                : needsRecovery ? "Changes are only in this session."
+                : "Saving changes…"}</span>
+            </div>
             <nav className="v3-panel-nav" aria-label="Workspace panels">
               {workspacePanels.map(panel => <button key={panel} type="button" className="button secondary"
                 ref={panel === "Canvas" ? canvasPanelButton : undefined} aria-pressed={mobilePanel === panel}
@@ -781,6 +820,28 @@ export default function V3ProjectSession({ id, onBack, onOpenCopy, navigation, i
               </section>
               <section data-v3-panel="Build" aria-label="Build tools">
                 <h3>Build</h3>
+                <div className="author-actions">
+                  {outlineAvailable && <button ref={outlineButton} className="button secondary" disabled={busy} onClick={() => openOutline()}><ListTree size={16} />Outline</button>}
+                  {project.identity.orphans.length > 0 && <button className="button secondary" disabled={busy}
+                    onClick={() => setOrphanReviewOpen(true)}>Review unresolved annotations</button>}
+                  <button className="button secondary" disabled={busy} onClick={openHeading}>Edit heading</button>
+                  {targetTable && <button className="button secondary" disabled={busy} onClick={() => setEditSource(true)}>Edit Mermaid source</button>}
+                  {!!project.componentInstances.length && <button className="button secondary" disabled={busy} onClick={() => setDetachOpen(true)}>Detach component</button>}
+                  {targetTable && flatFlowchart && (
+                    <button className="button secondary" disabled={busy} onClick={() => setEditFlowchart("addNode")}>Edit flowchart</button>
+                  )}
+                  {removableGroup && <button className="button secondary" disabled={busy} onClick={() => setEditFlowchart("removeGroup")}>Ungroup</button>}
+                  {defaultGroupDeletion && !defaultGroupDeletion.unavailable && <button className="button secondary" disabled={busy}
+                    onClick={() => setEditFlowchart("removeGroupContents")}>Delete group and contents</button>}
+                  {defaultMoveAvailable && <button className="button secondary" disabled={busy}
+                    onClick={() => setEditFlowchart("moveToGroup")}>Move node into group</button>}
+                </div>
+                {targetTable && componentSourceSupported && <div className="author-actions author-insert" role="group" aria-label="Insert">
+                  <span>Insert</span>
+                  <button className="button quiet" disabled={busy} aria-label="Insert systems diagram" onClick={() => setGuidedKind("systems")}>Systems diagram</button>
+                  <button className="button quiet" disabled={busy} aria-label="Insert process diagram" onClick={() => setGuidedKind("process")}>Process diagram</button>
+                  <button className="button quiet" disabled={busy} aria-label="Insert relationship table" onClick={() => setGuidedKind("table")}>Relationship table</button>
+                </div>}
                 <div className="migration-preview">
                   <details ref={sourceDetails}><summary>Mermaid source</summary>
                     {outlineAvailable && outlineReturn && outlineReturn.source === source && <div className="recovery-actions">
@@ -794,41 +855,14 @@ export default function V3ProjectSession({ id, onBack, onOpenCopy, navigation, i
                       {project.source.slice(highlighted.to)}</> : project.source}</pre>
                   </details>
                 </div>
-                {targetTable && !flatFlowchart && (
-                  <p className="muted-note">{removableGroup ? "Use the group actions below to edit this diagram."
-                    : componentSourceSupported ? "Use Outline or Commands to edit labels in this grouped flowchart."
-                    : "Open Mermaid source to edit this diagram."}</p>
-                )}
-                <div className="recovery-actions">
-                  {outlineAvailable && <button ref={outlineButton} className="button secondary" disabled={busy} onClick={() => openOutline()}>Outline</button>}
-                  {project.identity.orphans.length > 0 && <button className="button secondary" disabled={busy}
-                    onClick={() => setOrphanReviewOpen(true)}>Review unresolved annotations</button>}
-                  <button className="button secondary" disabled={busy} onClick={openHeading}>Edit heading</button>
-                  {targetTable && <button className="button secondary" disabled={busy} onClick={() => setEditSource(true)}>Edit Mermaid source</button>}
-                  {targetTable && componentSourceSupported && <button className="button secondary" disabled={busy}
-                    onClick={() => setGuidedKind("systems")}>Insert systems diagram</button>}
-                  {targetTable && componentSourceSupported && <button className="button secondary" disabled={busy}
-                    onClick={() => setGuidedKind("process")}>Insert process diagram</button>}
-                  {targetTable && componentSourceSupported && <button className="button secondary" disabled={busy}
-                    onClick={() => setGuidedKind("table")}>Insert relationship table</button>}
-                  {!!project.componentInstances.length && <button className="button secondary" disabled={busy} onClick={() => setDetachOpen(true)}>Detach component</button>}
-                  {targetTable && flatFlowchart && (
-                    <button className="button secondary" disabled={busy} onClick={() => setEditFlowchart("addNode")}>Edit flowchart</button>
-                  )}
-                  {removableGroup && <button className="button secondary" disabled={busy} onClick={() => setEditFlowchart("removeGroup")}>Ungroup</button>}
-                  {defaultGroupDeletion && !defaultGroupDeletion.unavailable && <button className="button secondary" disabled={busy}
-                    onClick={() => setEditFlowchart("removeGroupContents")}>Delete group and contents</button>}
-                  {defaultMoveAvailable && <button className="button secondary" disabled={busy}
-                    onClick={() => setEditFlowchart("moveToGroup")}>Move node into group</button>}
-                </div>
               </section>
-              <section data-v3-panel="Design" aria-label="Design tools" className="recovery-actions">
+              <section data-v3-panel="Design" aria-label="Design tools" className="author-actions">
                 <h3>Design</h3>
                 {!!targetTable?.targets.length && <button className="button secondary" disabled={busy} onClick={openReadability}>Check readability</button>}
                 {outlineAvailable && <button className="button secondary" disabled={busy} onClick={() => setComparison("design")}>Explore designs</button>}
                 {outlineAvailable && <button className="button secondary" disabled={busy} onClick={() => setComparison("layout")}>Compare layouts</button>}
               </section>
-              <section data-v3-panel="Story" aria-label="Story tools" className="recovery-actions">
+              <section data-v3-panel="Story" aria-label="Story tools" className="author-actions">
                 <h3>Story</h3>
                 {currentFrame?.rendered.targetTable && project.storyboard.scenes.length > 0 &&
                   <button className="button secondary" disabled={busy} onClick={() => setSavedStoryOpen(true)}>Preview saved story</button>}
@@ -839,53 +873,26 @@ export default function V3ProjectSession({ id, onBack, onOpenCopy, navigation, i
                 </button>}
               </section>
             </div>
-            <p role="status">{save?.phase === "saved" ? "Saved in this browser."
-              : needsRecovery ? "Changes are only in this session."
-              : "Saving changes…"}</p>
-            {needsRecovery && <p role="alert">{save?.message}</p>}
-            <div className="recovery-actions">
-              <button className="button secondary" disabled={busy} aria-keyshortcuts="Control+K Meta+K" onClick={() => setCommandsOpen(true)}>Commands</button>
-              <button className="button quiet" disabled={busy || !editor.current?.canUndo()} onClick={() => changeHistory("undo")}>Undo</button>
-              <button className="button quiet" disabled={busy || !editor.current?.canRedo()} onClick={() => changeHistory("redo")}>Redo</button>
-              <button className="button secondary" disabled={busy} onClick={downloadProject}>
-                {needsRecovery ? "Download my changes" : "Download v3 project"}
+            <div className="author-files">
+              <button className="button quiet" disabled={busy} onClick={close}>
+                <FolderOpen size={16} />{navigation ? "Back to projects" : "Back to v3 projects"}
               </button>
-              <button className="button secondary" disabled={busy} onClick={() => setExportOpen(true)}>Export diagram</button>
-              {currentFrame?.rendered.targetTable && (
-                <button className="button secondary" disabled={busy} onClick={downloadPresentation}>Download HTML presentation</button>
-              )}
-            </div>
-            {needsRecovery && (
-              <div className="recovery-actions">
-                {save?.phase === "error" && <button className="button secondary" disabled={busy}
-                  onClick={() => void run(async () => {
-                    setConfirmReload(false);
-                    await editor.current?.retrySave();
-                  })}>Retry save</button>}
-                {!confirmReload && <button className="button secondary" disabled={busy}
-                  onClick={() => setConfirmReload(true)}>Reload saved version</button>}
-                {confirmReload && (
-                  <>
-                    <button className="button quiet" disabled={busy} onClick={() => setConfirmReload(false)}>Cancel reload</button>
-                    <button className="button secondary" disabled={busy} onClick={() => void run(async () => {
-                      const next = await openStoredProjectEditor(connection.current!, id, setSave);
-                      adoptEditor(next);
-                      setConfirmReload(false);
-                    })}>Discard unsaved changes and reload</button>
-                  </>
+              <div role="group" aria-label="Download" className="author-downloads">
+                <span><Download size={16} /> Download</span>
+                {!needsRecovery && <button className="button quiet" disabled={busy} onClick={downloadProject}
+                  aria-label="Download v3 project" title="Editable project including private presenter notes">Project</button>}
+                {currentFrame?.rendered.targetTable && (
+                  <button className="button quiet" disabled={busy} onClick={downloadPresentation}
+                    aria-label="Download HTML presentation">HTML presentation</button>
                 )}
-                <button className="button secondary" disabled={busy} onClick={() => void run(async () => {
-                  await saveWorkspaceProjectCopy(connection.current!, editor.current!.snapshot());
-                  onBack();
-                })}>Save my changes as a new project</button>
               </div>
-            )}
+              <button className="button secondary" disabled={busy} onClick={() => setExportOpen(true)}>Export diagram</button>
+            </div>
+            {!needsRecovery && project.storyboard.scenes.some(scene => scene.notes) &&
+              <p className="author-private">Project downloads include private presenter notes.</p>}
           </>
         )}
-        {error && <p role="alert">{error}</p>}
-        <div className="recovery-actions">
-          <button className="button quiet" disabled={busy} onClick={close}>{navigation ? "Back to projects" : "Back to v3 projects"}</button>
-        </div>
+        {!project && <button className="button quiet" disabled={busy} onClick={close}>{navigation ? "Back to projects" : "Back to v3 projects"}</button>}
       </Modal>}
       {exportOpen && project && (
         <Suspense fallback={<p role="status">Opening export…</p>}>

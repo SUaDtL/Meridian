@@ -21,7 +21,7 @@ async function download(page: Page, activate: () => Promise<void>) {
 }
 
 function exportDialog(page: Page) {
-  return page.getByRole('dialog', { name: 'Take your diagram with you.' });
+  return page.getByRole('dialog', { name: 'Export diagram' });
 }
 
 async function openRecovery(page: Page) {
@@ -203,7 +203,9 @@ test('F01: Projects backs up the guided project and imports it into a separate w
   await page.getByLabel('Presentation advance').selectOption('manual');
   await page.getByRole('button', { name: 'Open projects' }).click();
   const projects = page.getByRole('dialog', { name: 'Your projects' });
-  await expect(projects.getByText(/Import a backup to open it as a separate project/)).toBeVisible();
+  await expect(projects.getByRole('button', { name: 'Import', exact: true }))
+    .toHaveAccessibleDescription('Import a backup to open it as a separate project');
+  await expect(projects.getByText('Backups include private presenter notes.')).toBeVisible();
   const file = await download(page, () => projects.getByRole('button', { name: 'Download current backup' }).click());
   const bytes = await readFile((await file.path())!);
   const saved = JSON.parse(bytes.toString('utf8'));
@@ -283,6 +285,7 @@ for (const input of ['pointer', 'keyboard'] as const) {
     if (input === 'keyboard') await end.press('Space');
     else await end.check();
     await act(preview);
+    await wizard.getByText('Steps and connections', { exact: true }).click();
     await expect(wizard.getByRole('list', { name: 'Reviewed connections' }).getByRole('listitem')).toHaveText([
       'Intake café request → Review constraints', 'Review constraints → Approve work (Yes)',
       'Approve work → Deliver result', 'Review constraints → Intake café request (No)',

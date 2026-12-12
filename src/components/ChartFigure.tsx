@@ -40,6 +40,9 @@ export function describeChart(project: ChartProject, values: ChartProjection) {
   const aggregation = spec.aggregation === "countRows" ? "row count" : spec.aggregation === "countValues" ? "present-value count" : spec.aggregation;
   const xText = label(values.x.name, spec.unitScale.x?.unitLabel || values.x.unit);
   const yText = label(y, spec.aggregation === "countRows" || spec.aggregation === "countValues" ? undefined : spec.unitScale.y?.unitLabel || values.y?.unit);
+  const { plotted, retained, input, outside } = values.counts;
+  const eachRowPlotted = plotted === input && retained === input && !outside
+    && spec.aggregation === "none" && spec.filters.length === 0;
   const parts = [
     `${spec.mark[0].toUpperCase() + spec.mark.slice(1)} chart of ${yText} by ${xText}.`,
     values.series ? `Series by ${values.series.name}.` : "",
@@ -49,7 +52,8 @@ export function describeChart(project: ChartProject, values: ChartProjection) {
     values.xDomain ? `X domain ${values.xDomain.join(" to ")}.` : "",
     spec.unitScale.x ? `X values are multiplied by 10^${spec.unitScale.x.power10}.` : "",
     spec.unitScale.y ? `Y values are multiplied by 10^${spec.unitScale.y.power10}.` : "",
-    `${countLabel(values.counts.plotted, "observation")} from ${countLabel(values.counts.retained, "retained row")} of ${countLabel(values.counts.input, "input row")}.`,
+    eachRowPlotted ? `${countLabel(plotted, "observation")}.`
+      : `${countLabel(plotted, "observation")} from ${countLabel(retained, "retained row")} of ${countLabel(input, "input row")}.`,
     spec.filters.length ? `Rows excluded by filters: ${values.counts.input - values.counts.retained}.` : "",
     values.counts.excludedMissing ? `Rows excluded for missing values: ${values.counts.excludedMissing}.` : "",
     values.counts.outside ? `Observations outside the chart range: ${values.counts.outside}.` : "",

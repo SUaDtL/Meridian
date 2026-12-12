@@ -1,3 +1,4 @@
+import { useFocusAfterUpdate } from "../hooks/useFocusAfterUpdate";
 import { useEffect, useRef, useState } from "react";
 import { canonicalDigest, canonicalJson, projectBaseToken, sameBaseToken } from "../lib/authoring/base-token";
 import { AuthoringWorkerTimeout, runAuthoringWorker } from "../lib/authoring/authoring-worker";
@@ -56,6 +57,7 @@ export default function ComponentProjectDialog({ onCreated, insertion, onBack, o
   const removalHeading = useRef<HTMLHeadingElement>(null);
   const conflictHeading = useRef<HTMLHeadingElement>(null);
   const importInput = useRef<HTMLInputElement>(null);
+  const focusAfterUpdate = useFocusAfterUpdate(!!busy);
   const undoRemoval = useRef<HTMLButtonElement>(null);
   const projectId = insertion?.snapshot().id ?? null;
   const targetIds = new Set(insertion?.nodes.map(node => node.id));
@@ -352,7 +354,7 @@ export default function ComponentProjectDialog({ onCreated, insertion, onBack, o
       setRemovedDefinition(removed);
       setRemoveCandidate(undefined);
       setLibraryStatus(`Removed ${removed.name} from the library.`);
-      requestAnimationFrame(() => undoRemoval.current?.focus());
+      focusAfterUpdate(() => undoRemoval.current);
     } finally { db.close(); }
   }
 
@@ -366,13 +368,25 @@ export default function ComponentProjectDialog({ onCreated, insertion, onBack, o
         .sort((left, right) => left.name.localeCompare(right.name)));
       setRemovedDefinition(undefined);
       setLibraryStatus(`Restored ${restored.name} to the library.`);
-      requestAnimationFrame(() => document.getElementById(`component-${restored.id}-${restored.version}`)?.focus());
+      focusAfterUpdate(() => document.getElementById(`component-${restored.id}-${restored.version}`));
     } finally { db.close(); }
   }
 
   return (
     <Modal title={insertion ? "Insert component" : "Components"} wide busy={!!busy && busy !== "preview"}
-      onClose={() => leaveChoices(onClose)}>
+      onClose={() => leaveChoices(onClose)}
+      footer={!importConflict && !removeCandidate &&
+        <div className="review-actions">
+          {preview ? <>
+            <button className="button quiet" disabled={!!busy} onClick={() => setPreview(undefined)}>Back to component choices</button>
+            <button className="button primary" disabled={!!busy || !painted} onClick={() => void run("create", create)}>{insertion ? "Insert reviewed component" : "Create component project"}</button>
+          </> : definition ? <>
+            <button className="button quiet" disabled={!!busy} onClick={() => leaveChoices(() => { setDefinition(undefined); setError(""); })}>Back to components</button>
+            <button className="button primary" disabled={!!busy || !readyPorts} onClick={() => void run("preview", prepare)}>Preview component</button>
+          </> :
+            <button className="button quiet" disabled={!!busy} onClick={onBack}>{insertion ? "Back to diagram" : "Back"}</button>
+          }
+        </div>}>
       {importConflict && <section className="heading-form" aria-label="Compare component definitions">
         <h3 ref={conflictHeading} tabIndex={-1}>Review changes to a saved component</h3>
         <p>Saved definition “{importConflict.saved.name}” · Imported definition “{importConflict.incoming.name}”</p>
@@ -388,7 +402,7 @@ export default function ComponentProjectDialog({ onCreated, insertion, onBack, o
         <div className="dialog-actions">
           <button className="button quiet" disabled={!!busy} onClick={() => {
             setImportConflict(undefined); setError("");
-            requestAnimationFrame(() => importInput.current?.focus());
+            focusAfterUpdate(() => importInput.current);
           }}>Cancel import</button>
           <button className="button secondary" disabled={!!busy} onClick={() => void run("library", signal => resolveConflict("replace", signal))}>Replace saved definition</button>
           <button className="button primary" disabled={!!busy} onClick={() => void run("library", signal => resolveConflict("copy", signal))}>Import as copy</button>
@@ -402,13 +416,12 @@ export default function ComponentProjectDialog({ onCreated, insertion, onBack, o
           <button className="button quiet" disabled={!!busy} onClick={() => {
             const id = removeCandidate.id, version = removeCandidate.version;
             setRemoveCandidate(undefined); setError("");
-            requestAnimationFrame(() => document.getElementById(`remove-component-${id}-${version}`)?.focus());
+            focusAfterUpdate(() => document.getElementById(`remove-component-${id}-${version}`));
           }}>Cancel removal</button>
           <button className="button primary" disabled={!!busy} onClick={() => void run("library", removeDefinition)}>Remove definition</button>
         </div>
       </section>}
       {!definition && !removeCandidate && !importConflict && <div className="heading-form">
-        <button className="button quiet" disabled={!!busy} onClick={onBack}>{insertion ? "Back to diagram" : "Process steps"}</button>
         {!!drafts.length && <ul className="project-list" aria-label="Component drafts">
           {drafts.map(saved => {
             const name = [...library, ...curatedComponents].find(item => item.id === saved.payload.definitionId
@@ -423,10 +436,20 @@ export default function ComponentProjectDialog({ onCreated, insertion, onBack, o
         </ul>}
         {changedDefinition && <button className="button secondary" disabled={!!busy}
           onClick={() => void run("draft", signal => restoreDraft(changedDefinition, signal, true))}>Use current definition</button>}
-        <label>Search components<input value={query} maxLength={120} disabled={!!busy} onChange={event => setQuery(event.target.value)} /></label>
-        <label>Import a component definition or library<input ref={importInput} type="file" accept=".json,application/json" disabled={!!busy} onChange={event => {
-          const file = event.target.files?.[0]; if (file) void run("read", signal => importFile(file, signal));
-        }} /></label>
+        <div className="component-search">
+          <label>Search components<input type="search" value={query} maxLength={120} disabled={!!busy} onChange={event => setQuery(event.target.value)} /></label>
+          <label className="button secondary" title="Import a component definition or library (.json)">
+            Import…
+            <span className="sr-only">
+              <input ref={importInput} type="file" aria-label="Import a component definition or library" accept=".json,application/json"
+                disabled={!!busy} onChange={event => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) void run("read", signal => importFile(file, signal));
+                }} />
+            </span>
+          </label>
+        </div>
         {retryFile && <button className="button secondary" disabled={!!busy} onClick={() => void run("read", signal => importFile(retryFile, signal, true))}>Retry for five seconds</button>}
         {library.length > 0 && <button className="button secondary" disabled={!!busy}
           onClick={() => downloadText(serializeComponentLibrary(library), "Meridian-component-library.json")}>Download component library</button>}
@@ -438,7 +461,7 @@ export default function ComponentProjectDialog({ onCreated, insertion, onBack, o
           <button className="button quiet" disabled={!!busy} onClick={() =>
             downloadText(JSON.stringify(removedDefinition), "Meridian-removed-component.json")}>Download removed definition</button>
         </div>}
-        <ul className="project-list">{choices.map((component, index) => <li key={`${component.id}-${index}`} className="project-row">
+        <ul className="project-list" aria-label="Available components">{choices.map((component, index) => <li key={`${component.id}-${index}`} className="project-row">
           <button id={`component-${component.id}-${component.version}`} className="project-open" disabled={!!busy} onClick={() => select(component)}>
             <span><strong>{component.name}</strong><small>{component.description}</small>
               <small>{count(component.fragment.nodes.length, "node")} · {count(component.fragment.edges.length, "connection")}
@@ -448,9 +471,9 @@ export default function ComponentProjectDialog({ onCreated, insertion, onBack, o
             aria-label={`Remove ${component.name} version ${component.version} ${component.id.slice(0, 8)}`}
             onClick={() => { setRemoveCandidate(component); setError(""); }}>Remove</button>}
         </li>)}</ul>
-        {!choices.length && <p>No matching components.</p>}
+        {!choices.length && <p role="status">No matching components.</p>}
       </div>}
-      {definition && !preview && <div className="heading-form">
+      {definition && !preview && <div className="heading-form component-choices">
         <h3>{definition.name}</h3><p>{definition.description}</p>
         {sessionComponents.includes(definition) && <button className="button secondary" disabled={!!busy}
           onClick={() => downloadText(JSON.stringify(definition), "Meridian-component.json")}>Download session component</button>}
@@ -505,10 +528,8 @@ export default function ComponentProjectDialog({ onCreated, insertion, onBack, o
           </>}
         </>}
         <div className="dialog-actions">
-          <button className="button quiet" disabled={!!busy} onClick={() => leaveChoices(() => { setDefinition(undefined); setError(""); })}>Back to components</button>
           <button className="button quiet" disabled={!!busy} onClick={discardCurrentChoices}>Discard component draft</button>
           <button className="button secondary" disabled={!!busy} onClick={() => void run("draft", keepDraft)}>Save component draft</button>
-          <button className="button primary" disabled={!!busy || !readyPorts} onClick={() => void run("preview", prepare)}>Preview component</button>
         </div>
       </div>}
       {preview && <div className="migration-preview">
@@ -523,10 +544,6 @@ export default function ComponentProjectDialog({ onCreated, insertion, onBack, o
           })}
         </ul>}
         <img src={preview.url} alt="Proposed component diagram" onLoad={() => setPainted(true)} onError={() => setError("The proposed diagram could not be displayed.")} />
-        <div className="dialog-actions">
-          <button className="button quiet" disabled={!!busy} onClick={() => setPreview(undefined)}>Back to component choices</button>
-          <button className="button primary" disabled={!!busy || !painted} onClick={() => void run("create", create)}>{insertion ? "Insert reviewed component" : "Create component project"}</button>
-        </div>
       </div>}
       {busy && <p role="status">{busy === "read" ? "Reading the local component file…" : busy === "preview" ? "Checking and rendering the component…"
         : busy === "draft" ? "Updating the local component draft…" : busy === "library" ? "Updating the local component library…"

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { ArrowDown, ArrowUp, Split } from "lucide-react";
 import Modal from "./Modal";
 import GuidedCheckpointTimes from "./GuidedCheckpointTimes";
 import GuidedAttachmentPicker, { emptyGuidedAttachment, GuidedAttachmentSummary, readyGuidedAttachment, type GuidedAttachmentTarget } from "./GuidedAttachmentPicker";
@@ -54,25 +55,19 @@ export default function GuidedProcessDialog({ draft, onDraft, onCreated, onRelat
   const [reviewTarget, setReviewTarget] = useState<ProcessReviewTarget>();
   const branchToFocus = useRef<string | undefined>(undefined);
   const id = useId();
+  const formId = `${id}-steps`;
   const edgeAnchor = (edgeId: string) => `${id}-edge-${edgeId}`;
   const stepAnchor = (line: number) => `${id}-step-${line}`;
   const [drafts, setDrafts] = useState<ProcessCheckpoint[]>([]);
   const [draftError, setDraftError] = useState("");
   const controller = useRef<AbortController | undefined>(undefined);
   const writing = useRef(false);
-  const titleInput = useRef<HTMLInputElement>(null);
-  const stepsInput = useRef<HTMLTextAreaElement>(null);
-  const stepHeading = useRef<HTMLHeadingElement>(null);
   const steps = draft.steps ?? [];
   const connections = draft.connections;
+  const hasInput = draft.text.trim().length > 0;
   const draftNodes = steps.map(step => ({ id: String(step.line), label: `${step.label} · line ${step.line}` }));
   useEffect(() => () => { controller.current?.abort(); }, []);
   useEffect(() => () => { if (review) URL.revokeObjectURL(review.url); }, [review]);
-  useEffect(() => {
-    if (stage === "input") (target ? stepsInput.current : titleInput.current)?.focus();
-    else stepHeading.current?.focus();
-  }, [stage, !!target]);
-
   useEffect(() => {
     let closed = false;
     void withDatabase(listProcessCheckpoints).then(list => {
@@ -249,18 +244,96 @@ export default function GuidedProcessDialog({ draft, onDraft, onCreated, onRelat
     }
   }
 
+  const connectionCount = connections?.edges.length ?? steps.length - 1;
+  const stepList = stage !== "input" && (
+    <ol aria-label="Process steps" className="guided-process-connections process-steps">
+      {steps.map((step, index) => {
+        const decision = connections?.decisions.includes(step.line);
+        const branches = connections && decision ? connections.edges.filter(edge => edge.from === step.line) : [];
+        const unused = decision ? steps.find(destination => destination.line !== step.line && !branches.some(edge => edge.to === destination.line)) : undefined;
+        return <li key={step.line} id={stepAnchor(step.line)} tabIndex={-1}>
+          <div className="process-step-info">
+            <strong>{step.label}</strong>
+            {step.label !== step.original && <small>From line {step.line}: {step.original}</small>}
+            {stage === "connections" && !connections && steps[index + 1] && <span>Next: {steps[index + 1].label}</span>}
+            {decision && <span>Decision</span>}
+            {stage === "review" && connections?.terminal.includes(step.line) && <span>End</span>}
+          </div>
+          {stage === "connections" && connections && decision && <div className="process-branches">
+            {branches.map(edge => <button key={edge.id} className="button quiet"
+              onClick={() => focusReviewTarget({ kind: "edge", id: edge.id })}>
+              {edge.label || "Unlabeled branch"} → {steps.find(destination => destination.line === edge.to)?.label ?? "Choose destination"}
+              {edge.review === "needs-review" && " · Review"}
+            </button>)}
+            <button className="button secondary" aria-label={`Add branch from ${step.label}`} disabled={!!busy || !unused || connections.edges.length >= maxProcessConnections}
+              onClick={() => {
+                if (!unused) return;
+                const edge = createProcessConnection(step.line, unused.line);
+                branchToFocus.current = edge.id;
+                editConnections({ ...connections, edges: [...connections.edges, edge] });
+              }}>Add branch</button>
+          </div>}
+          {stage === "connections" && steps.length >= 3 && !decision && (
+            <button type="button" className="button quiet" disabled={!!busy}
+              aria-label={`Make ${step.label} a decision`} title="Make this step a decision"
+              onClick={() => editConnections(markProcessDecision(steps, connections, step.line))}><Split size={15} />Decision</button>
+          )}
+          {stage === "connections" && connections && !decision && (
+            <label className="check-label"><input type="checkbox" aria-label={`Mark ${step.label} as an end`} checked={connections.terminal.includes(step.line)} disabled={!!busy}
+              onChange={event => editConnections({ ...connections, terminal: event.target.checked
+                ? [...connections.terminal, step.line] : connections.terminal.filter(line => line !== step.line) })} /> End</label>
+          )}
+          {stage === "connections" && connections && (
+            <div className="process-step-actions">
+              <button type="button" className="button quiet" disabled={!!busy || index === 0}
+                aria-label={`Move ${step.label} up`} title="Move up"
+                onClick={() => moveStep(index, -1)}><ArrowUp size={16} /></button>
+              <button type="button" className="button quiet" disabled={!!busy || index === steps.length - 1}
+                aria-label={`Move ${step.label} down`} title="Move down"
+                onClick={() => moveStep(index, 1)}><ArrowDown size={16} /></button>
+            </div>
+          )}
+        </li>;
+      })}
+    </ol>
+  );
+
   return (
     <Modal title={target ? "Insert process diagram" : "Build with guidance"} wide onClose={onClose}
-      busy={busy === "save" || busy === "checkpoint" || busy === "discard"} initialFocus={target ? "[name='process-steps']" : "[name='process-title']"}>
-      <h3 tabIndex={-1} ref={stepHeading}>{stage === "input" ? "Process steps" : stage === "connections" ? "Connections" : "Review your process"}</h3>
+      step={stage === "connections" ? "Connections" : stage === "review" ? "Process preview" : null}
+      busy={busy === "save" || busy === "checkpoint" || busy === "discard"} initialFocus={target ? "[name='process-steps']" : "[name='process-title']"}
+      footer={<div className="process-footer">
+        {error && <p role="alert">{error}</p>}
+        {stage === "input" && (
+          <div className="review-actions">
+            {normalization === "retry" ? (
+              <button type="button" className="button primary" disabled={!!busy} onClick={() => void showConnections(true)}>Retry for five seconds</button>
+            ) : (
+              <button type="submit" form={formId} className="button primary" disabled={!!busy || normalization === "narrow"}>Review connections</button>
+            )}
+          </div>
+        )}
+        {stage === "connections" && (
+          <>
+            {error && reviewTarget && <button className="button secondary" onClick={() => focusReviewTarget(reviewTarget)}>
+              Go to {reviewTarget.kind === "edge" ? "connection" : "step"}
+            </button>}
+            <div className="review-actions">
+              <button className="button quiet" disabled={!!busy} onClick={() => { setError(""); setStage("input"); }}>Back to steps</button>
+              {draft.unsaved && <button className="button" disabled={!!busy} onClick={() => void checkpoint(steps)}>Save draft</button>}
+              <button className="button primary" disabled={!!busy} onClick={() => void showReview()}>Preview process</button>
+            </div>
+          </>
+        )}
+        {stage === "review" && (
+          <div className="review-actions">
+            <button className="button quiet" disabled={!!busy} onClick={() => { setReview(undefined); setError(""); setStage("connections"); }}>Back to connections</button>
+            <button className="button primary" disabled={!!busy || !imageReady} onClick={() => void create()}>{target ? "Insert process" : "Create process"}</button>
+          </div>
+        )}
+      </div>}>
       {stage === "input" && (
-        <form className="heading-form" onSubmit={event => { event.preventDefault(); if (!busy && normalization === null) void showConnections(); }}>
-          {!target && <>
-            <button type="button" className="button quiet" disabled={!!busy} onClick={onRelationshipTable}>Systems and relationships</button>
-            <button type="button" className="button quiet" disabled={!!busy} onClick={onComponents}>Browse components</button>
-            <button type="button" className="button quiet" disabled={!!busy} onClick={onChart}>Chart values</button>
-            <button type="button" className="button quiet" disabled={!!busy} onClick={onEngineeringFile}>Engineering file</button>
-          </>}
+        <form id={formId} className="heading-form process-input" onSubmit={event => { event.preventDefault(); if (!busy && normalization === null) void showConnections(); }}>
           {drafts.length > 0 && (
             <ul className="project-list">
               {drafts.map(saved => (
@@ -277,10 +350,10 @@ export default function GuidedProcessDialog({ draft, onDraft, onCreated, onRelat
               ))}
             </ul>
           )}
-          {target ? <p>Destination <strong>{target.title}</strong></p> : <label>Project title<input name="process-title" ref={titleInput} maxLength={120} value={draft.title} readOnly={busy === "normalize"}
+          {target ? <p>Destination <strong>{target.title}</strong></p> : <label>Project title<input name="process-title" maxLength={120} value={draft.title} readOnly={busy === "normalize"}
             onChange={event => onDraft({ ...draft, title: event.target.value, unsaved: true })} /></label>}
-          <label>Put one step on each line
-            <textarea name="process-steps" ref={stepsInput} value={draft.text} rows={7} readOnly={busy === "normalize" || !!connections} placeholder={"Receive request\nReview request\nSend decision"}
+          <label><span>Process steps <span className="step-hint">One per line</span></span>
+            <textarea aria-label="Process steps, put one step on each line" name="process-steps" value={draft.text} rows={7} readOnly={busy === "normalize" || !!connections} placeholder={"Receive request\nReview request\nSend decision"}
               onChange={event => {
                 setNormalization(null);
                 setError("");
@@ -288,99 +361,37 @@ export default function GuidedProcessDialog({ draft, onDraft, onCreated, onRelat
                 onDraft({ title: draft.title, text: event.target.value, checkpoint: draft.checkpoint, unsaved: true });
               }} />
           </label>
-          <p className="muted-note">Leading bullets and numbered prefixes are removed when followed by a space. Unreviewed input stays in this session.</p>
-          {connections && <p className="muted-note">These steps are tied to your explicit connections. Starting a new list keeps the last saved draft.</p>}
-          <div className="dialog-actions">
-            {connections && <button type="button" className="button quiet" onClick={() => {
+          {!connections && <div className="process-context">
+            {(target || hasInput) && <p className="muted-note">
+              Unreviewed steps stay in this session. Bullets and numbering followed by spaces are removed.
+            </p>}
+            {!target && <nav className="other-builders" aria-label="Other project types" inert={hasInput}>
+              <button type="button" className="button quiet" disabled={!!busy} onClick={onRelationshipTable}>Systems and relationships</button>
+              <button type="button" className="button quiet" disabled={!!busy} onClick={onComponents}>Browse components</button>
+              <button type="button" className="button quiet" disabled={!!busy} onClick={onChart}>Chart values</button>
+              <button type="button" className="button quiet" disabled={!!busy} onClick={onEngineeringFile}>Engineering file</button>
+            </nav>}
+          </div>}
+          {connections && <>
+            <p className="muted-note">Connections lock this list. Starting another keeps your last saved draft.</p>
+            <button type="button" className="button quiet" onClick={() => {
               setError("");
               setDraftError("");
               target?.onAttachment(emptyGuidedAttachment);
               onDraft({ title: draft.title, text: draft.text, unsaved: true });
-            }}>{draft.unsaved ? "Discard unsaved changes and start a new list" : "Start a new step list"}</button>}
-            {normalization === "retry" ? (
-              <button type="button" className="button primary" disabled={!!busy} onClick={() => void showConnections(true)}>Retry for five seconds</button>
-            ) : (
-              <button type="submit" className="button primary" disabled={!!busy || normalization === "narrow"}>Review connections</button>
-            )}
-          </div>
+            }}>{draft.unsaved ? "Discard unsaved changes and start a new list" : "Start a new step list"}</button>
+          </>}
         </form>
       )}
-      {stage !== "input" && (
+      {stage === "connections" && (
         <>
-          <p>{steps.length} steps · {connections?.edges.length ?? steps.length - 1} connections · {target ? target.title : "New project"}</p>
-          <ol aria-label="Process steps" className="guided-process-connections">
-            {steps.map((step, index) => {
-              const decision = connections?.decisions.includes(step.line);
-              const branches = connections && decision ? connections.edges.filter(edge => edge.from === step.line) : [];
-              const unused = decision ? steps.find(destination => destination.line !== step.line && !branches.some(edge => edge.to === destination.line)) : undefined;
-              return <li key={step.line} id={stepAnchor(step.line)} tabIndex={-1}>
-                <strong>{step.label}</strong>
-                {step.label !== step.original && <small>From line {step.line}: {step.original}</small>}
-                {!connections && steps[index + 1] && <span>Next: {steps[index + 1].label}</span>}
-                {decision && <span>Decision</span>}
-                {stage === "connections" && connections && decision && <div className="process-branches">
-                  {branches.map(edge => <button key={edge.id} className="button quiet"
-                    onClick={() => focusReviewTarget({ kind: "edge", id: edge.id })}>
-                    {edge.label || "Unlabeled branch"} → {steps.find(destination => destination.line === edge.to)?.label ?? "Choose destination"}
-                    {edge.review === "needs-review" && " · Review"}
-                  </button>)}
-                  <button className="button secondary" disabled={!!busy || !unused || connections.edges.length >= maxProcessConnections}
-                    onClick={() => {
-                      if (!unused) return;
-                      const edge = createProcessConnection(step.line, unused.line);
-                      branchToFocus.current = edge.id;
-                      editConnections({ ...connections, edges: [...connections.edges, edge] });
-                    }}>Add branch from {step.label}</button>
-                </div>}
-                {stage === "connections" && steps.length >= 3 && !decision && (
-                  <button type="button" className="button quiet" disabled={!!busy}
-                    onClick={() => editConnections(markProcessDecision(steps, connections, step.line))}>Make {step.label} a decision</button>
-                )}
-                {stage === "connections" && connections && !decision && (
-                  <label className="check-label"><input type="checkbox" checked={connections.terminal.includes(step.line)} disabled={!!busy}
-                    onChange={event => editConnections({ ...connections, terminal: event.target.checked
-                      ? [...connections.terminal, step.line] : connections.terminal.filter(line => line !== step.line) })} /> Mark {step.label} as an end</label>
-                )}
-                {stage === "connections" && connections && (
-                  <div className="process-step-actions">
-                    <button type="button" className="button quiet" disabled={!!busy || index === 0}
-                      onClick={() => moveStep(index, -1)}>Move {step.label} up</button>
-                    <button type="button" className="button quiet" disabled={!!busy || index === steps.length - 1}
-                      onClick={() => moveStep(index, 1)}>Move {step.label} down</button>
-                  </div>
-                )}
-                {stage === "review" && connections?.terminal.includes(step.line) && <span>End</span>}
-              </li>;
-            })}
-          </ol>
-          {connections && stage === "connections" && (
-            <ProcessConnectionTable steps={steps} connections={connections} disabled={!!busy} edgeAnchor={edgeAnchor} onChange={editConnections} />
-          )}
-          {connections && stage === "review" && (
-            <ol aria-label="Reviewed connections" className="guided-process-connections">
-              {connections.edges.map(edge => <li key={edge.id}>
-                {steps.find(step => step.line === edge.from)?.label} → {steps.find(step => step.line === edge.to)?.label}
-                {edge.label && <> ({edge.label})</>}
-              </li>)}
-            </ol>
-          )}
+          <p className="muted-note">{steps.length} steps · {connectionCount} {connectionCount === 1 ? "connection" : "connections"} · {target ? target.title : "New project"}</p>
+          {stepList}
+          {connections && <ProcessConnectionTable steps={steps} connections={connections} disabled={!!busy} edgeAnchor={edgeAnchor} onChange={editConnections} />}
         </>
       )}
       {stage === "connections" && target && <GuidedAttachmentPicker target={target} disabled={!!busy}
         draftNodes={draftNodes} />}
-      {stage === "connections" && (
-        <div className="process-review-bar">
-          {error && <p role="alert">{error}</p>}
-          {error && reviewTarget && <button className="button secondary" onClick={() => focusReviewTarget(reviewTarget)}>
-            Go to {reviewTarget.kind === "edge" ? "connection" : "step"}
-          </button>}
-          <div className="dialog-actions">
-            <button className="button quiet" disabled={!!busy} onClick={() => { setError(""); setStage("input"); }}>Back to steps</button>
-            {draft.unsaved && <button className="button" disabled={!!busy} onClick={() => void checkpoint(steps)}>Save draft</button>}
-            <button className="button primary" disabled={!!busy} onClick={() => void showReview()}>Preview process</button>
-          </div>
-        </div>
-      )}
       {stage === "review" && review && (
         <>
           {target && <p>Destination <strong>{target.title}</strong></p>}
@@ -388,11 +399,19 @@ export default function GuidedProcessDialog({ draft, onDraft, onCreated, onRelat
           <div className="migration-preview">
             <img src={review.url} alt="Proposed process diagram" onLoad={() => setImageReady(true)}
               onError={() => setError("The preview image could not be displayed.")} />
+            <details>
+              <summary>Steps and connections</summary>
+              {stepList}
+              {connections && (
+                <ol aria-label="Reviewed connections" className="guided-process-connections">
+                  {connections.edges.map(edge => <li key={edge.id}>
+                    {steps.find(step => step.line === edge.from)?.label} → {steps.find(step => step.line === edge.to)?.label}
+                    {edge.label && <> ({edge.label})</>}
+                  </li>)}
+                </ol>
+              )}
+            </details>
             <details><summary>Mermaid source</summary><pre>{review.document.source}</pre></details>
-          </div>
-          <div className="dialog-actions process-review-bar">
-            <button className="button quiet" disabled={!!busy} onClick={() => { setReview(undefined); setError(""); setStage("connections"); }}>Back to connections</button>
-            <button className="button primary" disabled={!!busy || !imageReady} onClick={() => void create()}>{target ? "Insert process" : "Create process"}</button>
           </div>
         </>
       )}
@@ -405,7 +424,6 @@ export default function GuidedProcessDialog({ draft, onDraft, onCreated, onRelat
       {draftError && <p role="alert">{stage === "input" ? draftError : `Session-only draft. ${draftError}`}</p>}
       {draftError && stage !== "input" && draft.unsaved && steps.length > 0 && <button type="button"
         className="button quiet" disabled={!!busy} onClick={downloadDraft}>Download normalized draft</button>}
-      {error && stage !== "connections" && <p role="alert">{error}</p>}
     </Modal>
   );
 }

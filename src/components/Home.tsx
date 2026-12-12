@@ -1,223 +1,162 @@
-import ProjectThumbnail from "./ProjectThumbnail";
-import { useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  ArrowRight,
-  BookOpen,
-  FilePlus2,
-  GalleryHorizontalEnd,
-  Layers3,
-  Search,
-  ShieldCheck,
-  ListTree,
-  Upload,
+  ArrowRight, BookOpen, ChartColumn, Code2, FileInput, FolderOpen,
+  GalleryHorizontalEnd, ListTree, Network, Shapes, Upload,
 } from "lucide-react";
 import type { ProjectListItem } from "../lib/persistence/project-inventory";
+import { TEMPLATES } from "../lib/templates";
 import { getTheme } from "../lib/themes";
+import type { DiagramTemplate } from "../types";
 import Brand from "./Brand";
+import ProjectThumbnail from "./ProjectThumbnail";
 
+const singleColumnQuery = "(max-width: 800px)";
+
+const examples = import.meta.glob<string>(
+  "../assets/examples/{edge-to-cloud,request-lifecycle,system-map,delivery-roadmap}.webp",
+  { eager: true, query: "?url", import: "default" },
+);
+
+export type Builder = "guided" | "guided-table" | "guided-chart" | "components" | "engineering-file";
 export interface StartActions {
-  onGuided: () => void;
+  onBuild: (builder: Builder) => void;
   onBlank: () => void;
   onExamples: () => void;
   onImport: () => void;
 }
-export function StartChoices({ onGuided, onBlank, onExamples, onImport }: StartActions) {
+
+export function StartChoices({ onBuild, onBlank, onExamples, onImport }: StartActions) {
   return (
     <div className="start-choices">
-      <button className="start-card start-blank start-guided" onClick={onGuided} aria-label="Build with guidance">
-        <span className="start-icon"><ListTree size={25} /></span>
-        <h2>Build with guidance</h2>
-        <p>Turn process steps or a relationship table into a flowchart.</p>
-        <span className="start-cta">Build a flowchart <ArrowRight size={17} /></span>
+      <button className="start-blank" onClick={onBlank} aria-label="Start from scratch">
+        <Code2 size={18} />Start from scratch <small>Mermaid</small>
       </button>
-      <button
-        className="start-card"
-        onClick={onBlank}
-        aria-label="Start from scratch"
-      >
-        <span className="start-icon">
-          <FilePlus2 size={25} />
-        </span>
-        <h2>Start from scratch</h2>
-        <p>An empty canvas for your own Mermaid source.</p>
-        <span className="start-cta">
-          Create a diagram
-          <ArrowRight size={17} />
-        </span>
+      <button onClick={() => onBuild("guided")} aria-label="Build with guidance">
+        <ListTree size={18} />Build with guidance <small>Process</small>
       </button>
-      <button
-        className="start-card"
-        onClick={onExamples}
-        aria-label="Browse examples"
-      >
-        <span className="start-icon">
-          <GalleryHorizontalEnd size={25} />
-        </span>
-        <h2>Start from an example</h2>
-        <p>Explore architectures, workflows, timelines, and more.</p>
-        <span className="start-cta">
-          Browse examples
-          <ArrowRight size={17} />
-        </span>
-      </button>
-      <button
-        className="start-card"
-        onClick={onImport}
-        aria-label="Import a project or Mermaid file"
-      >
-        <span className="start-icon">
-          <Upload size={25} />
-        </span>
-        <h2>Bring your own</h2>
-        <p>Open a Meridian project or import a Mermaid file.</p>
-        <span className="start-cta">
-          Import a file
-          <ArrowRight size={17} />
-        </span>
-      </button>
+      <button onClick={() => onBuild("guided-table")}><Network size={18} />Systems and relationships</button>
+      <button onClick={() => onBuild("guided-chart")}><ChartColumn size={18} />Chart values</button>
+      <button onClick={() => onBuild("components")}><Shapes size={18} />Browse components</button>
+      <button onClick={() => onBuild("engineering-file")}><FileInput size={18} />Engineering file</button>
+      <button onClick={onExamples}><GalleryHorizontalEnd size={18} />Browse examples</button>
+      <button className="start-import" onClick={onImport}><Upload size={18} />Import a project or Mermaid file</button>
     </div>
   );
 }
 
 export default function Home({
-  documents,
-  inventoryError,
-  activeId,
-  onOpen,
-  onManage,
-  onGuide,
-  ...actions
+  recent, inventoryReady, inventoryError, dialogOpen, onOpen, onManage, onGuide, onChoose, ...actions
 }: StartActions & {
-  documents: ProjectListItem[];
+  recent: ProjectListItem[];
+  inventoryReady: boolean;
   inventoryError: string;
-  activeId: string | null;
+  dialogOpen: boolean;
   onOpen: (id: string) => void;
   onManage: () => void;
   onGuide: () => void;
+  onChoose: (template: DiagramTemplate) => void;
 }) {
   const [search, setSearch] = useState("");
-  const recent = useMemo(
-    () => [...documents].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-    [documents],
+  const [singleColumn, setSingleColumn] = useState(() => window.matchMedia(singleColumnQuery).matches);
+  useEffect(() => {
+    const media = window.matchMedia(singleColumnQuery);
+    const update = () => setSingleColumn(media.matches);
+    media.addEventListener("change", update);
+    update();
+    return () => media.removeEventListener("change", update);
+  }, []);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  // A lazy dialog can mount after the inert home screen has lost focus.
+  // Keep the original trigger across any intermediate builder dialogs.
+  useEffect(() => {
+    if (!dialogOpen) {
+      opener.current?.focus({ preventScroll: true });
+      opener.current = null;
+    }
+  }, [dialogOpen]);
+  const query = recent.length > 3 ? search.trim().toLowerCase() : "";
+  const visible = query ? recent.filter(project =>
+    `${project.title} ${project.subtitle}`.toLowerCase().includes(query)
+  ) : recent.slice(0, 6);
+  // Change reading and Tab order together. A stable key keeps focus across a resize.
+  const recentFirst = singleColumn && recent.length > 0;
+  const NewHeading = recentFirst ? "h2" : "h1";
+  const RecentHeading = recentFirst ? "h1" : "h2";
+  const create = (
+    <section key="create" className="home-create">
+      <NewHeading>New project</NewHeading>
+      <StartChoices {...actions} />
+    </section>
   );
-  const last =
-    documents.find((project) => project.id === activeId) ?? recent[0];
-  const visible = recent
-    .filter((project) =>
-      `${project.title} ${project.subtitle}`
-        .toLowerCase()
-        .includes(search.toLowerCase()),
-    )
-    .slice(0, 6);
   return (
-    <div className="home-screen">
+    <div className="home-screen" inert={dialogOpen} aria-hidden={dialogOpen || undefined}
+      onClickCapture={event => {
+        if (event.target instanceof Element) opener.current = event.target.closest("button");
+      }}>
       <header className="home-header">
         <Brand />
-        <button className="button quiet" onClick={onGuide}>
-          <BookOpen size={16} />
-          Quick guide
+        <button className="button quiet" onClick={onGuide} title="Quick guide" aria-label="Quick guide">
+          <BookOpen size={17} /><span>Quick guide</span>
+        </button>
+        <button className="button secondary" onClick={onManage} aria-label="Manage projects">
+          <FolderOpen size={17} />Manage projects
         </button>
       </header>
+      {inventoryError && <p role="alert" className="home-error">{inventoryError}</p>}
       <main className="home-main">
-        <section className="home-intro">
-          <span className="eyebrow">YOUR DIAGRAM STUDIO</span>
-          <h1>Make the complex clear.</h1>
-          <p>
-            Turn Mermaid into diagrams worth sharing.
-            <br />
-            Choose your starting point, then make it yours.
-          </p>
-        </section>
-        {inventoryError && <p role="alert">{inventoryError}</p>}
-        {last && (
-          <section className="continue-project" aria-label="Continue working">
-            <span className="continue-icon">
-              <Layers3 size={25} />
-            </span>
-            <div>
-              <small>PICK UP WHERE YOU LEFT OFF</small>
-              <h2>{last.title || "Untitled diagram"}</h2>
-              <p>
-                {last.subtitle ||
-                  `${getTheme(last.theme).name} · Saved in this browser`}
-              </p>
-            </div>
-            <button
-              className="button primary"
-              aria-label={`Continue project: ${last.title || "Untitled diagram"}`}
-              onClick={() => onOpen(last.id)}
-            >
-              Continue
-              <ArrowRight size={16} />
-            </button>
-          </section>
-        )}
-        <StartChoices {...actions} />
-        {recent.length > 0 && (
-          <section className="recent-projects">
-            <div className="section-heading">
-              <div>
-                <h2>Recent projects</h2>
-                <span>{documents.length} saved in this browser</span>
-              </div>
-              <button className="button quiet" onClick={onManage}>
-                Manage projects
-                <ArrowRight size={15} />
-              </button>
+        {!recentFirst && create}
+        {recent.length > 0 ? (
+          <section className="recent-projects" aria-labelledby="recent-title">
+            <div className="home-section-heading">
+              <RecentHeading id="recent-title">Recent projects</RecentHeading>
+              <span>In this browser</span>
             </div>
             {recent.length > 3 && (
               <label className="search-field">
-                <Search size={16} />
-                <input
-                  aria-label="Search recent projects"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Find a project…"
-                />
+                <input type="search" aria-label="Search recent projects" placeholder="Search projects"
+                  value={search} onChange={event => setSearch(event.target.value)} />
               </label>
             )}
-            <div className="recent-grid">
-              {visible.map((project) => (
-                <button
-                  key={project.id}
-                  className="recent-card"
-                  onClick={() => onOpen(project.id)}
-                >
+            {visible.map(project => {
+              const current = project === recent[0];
+              const title = project.title || "Untitled diagram";
+              return (
+                <button key={project.id} className="recent-project" onClick={() => onOpen(project.id)}
+                  aria-label={current ? `Continue project: ${title}` : undefined}>
                   <ProjectThumbnail project={project} />
                   <span>
-                    <strong>{project.title || "Untitled diagram"}</strong>
+                    <strong title={title}>{title}</strong>
                     <small>
-                      {new Date(project.updatedAt).toLocaleDateString(
-                        undefined,
-                        { month: "short", day: "numeric" },
-                      )}{" "}
-                      · {project.kind === "chart" ? "Chart" : "Diagram"} · {getTheme(project.theme).name}
-                      {project.sceneCount
-                        ? ` · ${project.sceneCount} scenes`
-                        : ""}
+                      {project.kind === "chart" ? "Chart" : "Diagram"}
+                      {project.sceneCount > 0 && ` · ${project.sceneCount} ${project.sceneCount === 1 ? "scene" : "scenes"}`}
+                      {" · "}{new Date(project.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                     </small>
                   </span>
-                  <ArrowRight size={15} />
+                  {current && <span className="resume-label">Continue</span>}
+                  <ArrowRight size={16} />
                 </button>
-              ))}
+              );
+            })}
+            {!visible.length && <p role="status" className="empty-search">No matching projects.</p>}
+          </section>
+        ) : inventoryReady && (
+          <section className="home-examples" aria-label="Example diagrams">
+            <h2>Examples</h2>
+            <div className="home-previews">
+              {TEMPLATES.map(template => {
+                const thumbnail = examples[`../assets/examples/${template.id}.webp`];
+                return thumbnail && (
+                  <button key={template.id} onClick={() => onChoose(template)} title={template.description}>
+                    <img src={thumbnail} width={540} height={240} alt="" style={{ background: getTheme(template.theme).canvas }} />
+                    <strong>{template.title}</strong>
+                    <small>{template.category}</small>
+                  </button>
+                );
+              })}
             </div>
-            {visible.length === 0 && (
-              <p className="muted-note">No projects match “{search}”.</p>
-            )}
           </section>
         )}
-        <footer className="home-footer">
-          <span>
-            <ShieldCheck size={16} />
-            Your work stays in this browser.
-          </span>
-          <span>
-            No account needed. Export a project for a portable backup.
-          </span>
-          {recent.length === 0 && (
-            <button className="button quiet" onClick={onManage}>Manage projects</button>
-          )}
-        </footer>
+        {recentFirst && create}
       </main>
     </div>
   );

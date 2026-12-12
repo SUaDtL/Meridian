@@ -35,7 +35,7 @@ for (const mode of ['studio', 'offline guided'] as const) {
     }
     await expect(page.getByTestId('rendered-diagram').locator('[data-element-kind="node"]').first()).toBeVisible();
     await page.getByRole('button', { name: 'Export', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Take your diagram with you.' });
+    const dialog = page.getByRole('dialog', { name: 'Export diagram' });
     await dialog.getByRole('button', { name: /^PDF Widescreen/ }).click();
     await dialog.getByRole('combobox', { name: 'Pages', exact: true }).selectOption('scenes');
     await dialog.getByRole('combobox', { name: 'Preview scene', exact: true }).selectOption('1');

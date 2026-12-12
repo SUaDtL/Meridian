@@ -1,3 +1,4 @@
+import EngineeringFormats, { type EngineeringFormat } from "./EngineeringFormats";
 import { useEffect, useRef, useState } from "react";
 import { AuthoringWorkerTimeout, runAuthoringWorker } from "../lib/authoring/authoring-worker";
 import SchemaWorker from "../lib/authoring/schema-import.worker?worker&inline";
@@ -17,7 +18,8 @@ const saveLabel = "Saving the schema diagram";
 const saveScopeLabel = "Saving the schema scope";
 const discardScopeLabel = "Discarding the schema scope";
 
-export default function SchemaImportDialog({ onBack, onClose, onCreated }: {
+export default function SchemaImportDialog({ onBack, onClose, onCreated, onFormat }: {
+  onFormat: (format: EngineeringFormat) => void;
   onBack: () => void; onClose: () => void; onCreated: (id: string) => void;
 }) {
   const [files, setFiles] = useState<FileMapping[]>([]);
@@ -190,9 +192,16 @@ export default function SchemaImportDialog({ onBack, onClose, onCreated }: {
   const hidden = selected.size - visible.filter(item => selected.has(item.key)).length;
   const tooLarge = !!scope && (scope.nodes.length > 100 || scope.links.length > 200);
   const needsLabel = Array.from(selected.values()).some(label => !label.trim() || [...label].length > 200);
-  return <Modal title="JSON Schema relationships" wide busy={committing} onClose={close}>
+  return <Modal title="JSON Schema relationships" wide busy={committing} onClose={close}
+    footer={preview && (
+      <div className="review-actions">
+        <button type="button" className="button quiet" disabled={!!busy} onClick={() => setPreview(undefined)}>Back to facts</button>
+        <button type="button" className="button primary" disabled={!!busy || !painted} onClick={create}>Create schema project</button>
+      </div>
+    )}>
     {!facts && <form className="heading-form" onSubmit={event => { event.preventDefault(); read(); }}>
-      <p>Choose draft 2020-12 JSON Schema files. Meridian reads them locally and looks for references among the files you select.</p>
+      <EngineeringFormats current="schema-file" disabled={!!busy} onFormat={onFormat} />
+      <p className="import-scope">JSON Schema draft 2020-12. References are checked locally across the selected files.</p>
       {!!checkpoints.length && <ul className="project-list" aria-label="Saved JSON Schema scopes">
         {checkpoints.map(item => <li className="project-row" key={item.id}>
           <button type="button" className="project-open" disabled={!!busy} onClick={() => resume(item)}>
@@ -226,7 +235,7 @@ export default function SchemaImportDialog({ onBack, onClose, onCreated }: {
       </fieldset>}
       <div className="dialog-actions">
         <button type="button" className="button quiet" disabled={!!busy} onClick={onBack}>Back</button>
-        <button type="submit" className="button primary" disabled={!!busy || !files.length}>Read schema facts</button>
+        <button type="submit" className="button primary" disabled={!!busy || !files.length}>Review schemas</button>
       </div>
     </form>}
     {facts && !preview && <div className="heading-form">
@@ -278,10 +287,6 @@ export default function SchemaImportDialog({ onBack, onClose, onCreated }: {
       <p>{scope?.nodes.length} nodes · {scope?.links.length} declared relationships and included unresolved entries</p>
       <img src={preview.url} alt="Proposed JSON Schema diagram" onLoad={() => setPainted(true)}
         onError={() => setError("The proposed diagram could not be displayed.")} />
-      <div className="dialog-actions">
-        <button type="button" className="button quiet" disabled={!!busy} onClick={() => setPreview(undefined)}>Back to facts</button>
-        <button type="button" className="button primary" disabled={!!busy || !painted} onClick={create}>Create schema project</button>
-      </div>
     </section>}
     {busy && <p role="status">{busy}…</p>}
     {error && <p role="alert">{error}</p>}

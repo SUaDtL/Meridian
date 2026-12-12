@@ -1,3 +1,4 @@
+import EngineeringFormats, { type EngineeringFormat } from "./EngineeringFormats";
 import { useEffect, useRef, useState } from "react";
 import { AuthoringWorkerTimeout, runAuthoringWorker } from "../lib/authoring/authoring-worker";
 import TerraformWorker from "../lib/authoring/terraform-import.worker?worker&inline";
@@ -17,7 +18,8 @@ const savingScope = "Saving the inventory scope";
 const discardingScope = "Discarding the inventory scope";
 const savingInventory = "Saving the inventory";
 
-export default function TerraformImportDialog({ onBack, onClose, onCreated }: {
+export default function TerraformImportDialog({ onBack, onClose, onCreated, onFormat }: {
+  onFormat: (format: EngineeringFormat) => void;
   onBack: () => void; onClose: () => void; onCreated: (id: string) => void;
 }) {
   const [file, setFile] = useState<File>();
@@ -187,9 +189,16 @@ export default function TerraformImportDialog({ onBack, onClose, onCreated }: {
   const matches = facts?.resources.filter(item => item.address.toLowerCase().includes(query.trim().toLowerCase())) ?? [];
   const visible = matches.slice(0, limit);
   const hiddenSelected = selected.size - visible.filter(item => selected.has(item.address)).length;
-  return <Modal title="Terraform inventory" wide busy={committing} onClose={close}>
+  return <Modal title="Terraform inventory" wide busy={committing} onClose={close}
+    footer={preview && (
+      <div className="review-actions">
+        <button type="button" className="button quiet" disabled={!!busy} onClick={() => setPreview(undefined)}>Back to resources</button>
+        <button type="button" className="button primary" disabled={!!busy || !painted} onClick={create}>Create inventory project</button>
+      </div>
+    )}>
     {!facts && <form className="heading-form" onSubmit={event => { event.preventDefault(); read(); }}>
-      <p>Open a Terraform show JSON plan or state file. Meridian reads it locally and keeps selected resource addresses and declared configuration references in the new diagram.</p>
+      <EngineeringFormats current="terraform-file" disabled={!!busy} onFormat={onFormat} />
+      <p className="import-scope">Terraform show JSON plan or state. Files are read locally. The diagram keeps selected resource addresses and declared configuration references.</p>
       {!!checkpoints.length && <ul className="project-list" aria-label="Saved Terraform scopes">
         {checkpoints.map(item => <li className="project-row" key={item.id}>
           <button type="button" className="project-open" disabled={!!busy} onClick={() => resume(item)}>
@@ -204,10 +213,10 @@ export default function TerraformImportDialog({ onBack, onClose, onCreated }: {
         setFile(chosen);
         setPath(chosen?.name.replace(/[^A-Za-z0-9_.-]/g, "_") || "");
       }} /></label>
-      <label>Virtual path<input value={path} disabled={!!busy} maxLength={200} onChange={event => setPath(event.target.value)} /></label>
+      {file && <label>Virtual path<input value={path} disabled={!!busy} maxLength={200} onChange={event => setPath(event.target.value)} /></label>}
       <div className="dialog-actions">
         <button type="button" className="button quiet" disabled={!!busy} onClick={onBack}>Back</button>
-        <button type="submit" className="button primary" disabled={!!busy || !file || !path}>Read Terraform facts</button>
+        <button type="submit" className="button primary" disabled={!!busy || !file || !path}>Review resources</button>
       </div>
     </form>}
     {facts && !preview && <div className="heading-form">
@@ -255,10 +264,6 @@ export default function TerraformImportDialog({ onBack, onClose, onCreated }: {
       {scope?.resources.some(item => item.address.includes("[")) && <p>Diagram labels show numeric instance indexes with full-width brackets, such as ［0］.</p>}
       <img src={preview.url} alt="Proposed Terraform inventory" onLoad={() => setPainted(true)}
         onError={() => setError("The proposed inventory could not be displayed.")} />
-      <div className="dialog-actions">
-        <button type="button" className="button quiet" disabled={!!busy} onClick={() => setPreview(undefined)}>Back to resources</button>
-        <button type="button" className="button primary" disabled={!!busy || !painted} onClick={create}>Create inventory project</button>
-      </div>
     </section>}
     {busy && <p role="status">{busy}…</p>}
     {notice && <p role="status">{notice}</p>}

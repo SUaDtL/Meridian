@@ -3,12 +3,47 @@ import { continueProject, DRAWING, openExample, ready } from "./helpers";
 import { createDocument } from "../../src/lib/storage";
 import { TEMPLATES } from "../../src/lib/templates";
 
+test("forced colors distinguish selection, theme samples and editable switches", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+  await page.goto("/");
+  await openExample(page);
+  expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const design = button("Design");
+  const story = button("Storyboard");
+  await expect(design).toHaveAttribute("aria-pressed", "true");
+  await expect(design).toHaveCSS("outline-style", "solid", { timeout: 2000 });
+  await expect(story).toHaveCSS("outline-style", "none");
+  await story.click();
+  await page.keyboard.press("Tab");
+  await expect(story).toHaveCSS("outline-style", "solid");
+  await expect(design).toHaveCSS("outline-style", "none");
+  await design.click();
+  const previews = page.locator(".mi-theme-preview");
+  await expect(previews).toHaveCount(6);
+  const backgrounds = await previews.evaluateAll(items => items.map(el => getComputedStyle(el).backgroundColor));
+  expect(new Set(backgrounds).size).toBe(6);
+  await expect(button("Obsidian")).toHaveCSS("forced-color-adjust", "auto");
+  await page.getByText("Surfaces & effects", { exact: true }).click();
+  const glow = page.getByRole("checkbox", { name: "Accent glow", exact: true });
+  await expect(glow).toHaveCSS("opacity", "1");
+  const initial = await glow.isChecked();
+  await glow.press("Space");
+  await expect(glow).toBeChecked({ checked: !initial });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button("Source").click();
+  await page.getByRole("textbox", { name: "Mermaid source code" }).focus();
+  await expect(button("Source")).toHaveAttribute("aria-current", "page");
+  await expect(button("Source")).toHaveCSS("outline-style", "solid");
+  await expect(button("Style")).toHaveCSS("outline-style", "none");
+});
+
 test("welcome offers explicit choices and scratch starts with no established flow", async ({
   page,
 }) => {
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Make the complex clear." }),
+    page.getByRole("heading", { name: "New project" }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Browse examples", exact: true }),
@@ -27,7 +62,7 @@ test("welcome offers explicit choices and scratch starts with no established flo
     .getByRole("button", { name: "Start from scratch", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Your canvas is ready." }),
+    page.getByRole("heading", { name: "Blank diagram" }),
   ).toBeVisible();
   await expect(page.locator(DRAWING)).toHaveCount(0);
   await expect(page.locator(".cm-content")).toHaveText("");
@@ -129,7 +164,7 @@ test("new project choices preserve existing work and deleting the final project 
     .getByRole("button", { name: "Start from scratch", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Your canvas is ready." }),
+    page.getByRole("heading", { name: "Blank diagram" }),
   ).toBeVisible();
   await page
     .getByRole("button", { name: "Open projects", exact: true })
@@ -145,7 +180,7 @@ test("new project choices preserve existing work and deleting the final project 
   await expect(page.locator(".project-row")).toHaveCount(1);
   await dialog.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Your canvas is ready." }),
+    page.getByRole("heading", { name: "Blank diagram" }),
   ).toBeVisible();
   await page
     .getByRole("button", { name: "Open projects", exact: true })

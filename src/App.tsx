@@ -10,7 +10,7 @@ import {
 } from "react";
 import { CircleAlert, LoaderCircle } from "lucide-react";
 import { listStoredProjects, studioListItem, type ProjectListItem } from "./lib/persistence/project-inventory";
-import Home, { StartChoices } from "./components/Home";
+import Home, { StartChoices, type Builder } from "./components/Home";
 import Modal from "./components/Modal";
 import WorkspaceBoundary from "./components/WorkspaceBoundary";
 import type { GuidedProcessDraft } from "./components/GuidedProcessDialog";
@@ -45,7 +45,7 @@ const ChartProjectDialog = lazy(() => import("./components/ChartProjectDialog"))
 const OpenApiImportDialog = lazy(() => import("./components/OpenApiImportDialog"));
 const TerraformImportDialog = lazy(() => import("./components/TerraformImportDialog"));
 const SchemaImportDialog = lazy(() => import("./components/SchemaImportDialog"));
-type Dialog = "new" | "examples" | "projects" | "guide" | "recovery" | "migration" | "guided" | "guided-table" | "guided-systems" | "components" | "guided-chart" | "saved-charts" | "engineering-file" | "terraform-file" | "schema-file" | null;
+type Dialog = "new" | "examples" | "projects" | "guide" | "recovery" | "migration" | Builder | "guided-systems" | "saved-charts" | "terraform-file" | "schema-file" | null;
 function copyTitle(title: string) {
   return `${title.slice(0, 110).replace(/[\uD800-\uDBFF]$/, '') || "Untitled diagram"} copy`;
 }
@@ -61,6 +61,7 @@ export default function App() {
   const workspace = useWorkspace();
   const [screen, setScreen] = useState<"home" | "studio" | "author">("home");
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [builderParent, setBuilderParent] = useState<"guided" | "new" | null>(null);
   const [guidedDraft, setGuidedDraft] = useState<GuidedProcessDraft>({ title: "", text: "" });
   const [guidedSystems, setGuidedSystems] = useState(emptySystemsSession);
   const [relationshipTable, setRelationshipTable] = useState(emptyRelationshipTable);
@@ -89,8 +90,11 @@ export default function App() {
   }, [dialog, screen]);
   const inventory = useMemo(() => {
     const converted = new Map(savedProjects.flatMap(({ origin }) => origin?.kind === "upgrade" ? [[origin.sourceId, origin.updatedAt] as const] : []));
-    return [...workspace.documents.filter(doc => converted.get(doc.id) !== doc.updatedAt).map(studioListItem), ...savedProjects];
-  }, [workspace.documents, savedProjects]);
+    // Home and Projects must agree even when the remembered item was removed.
+    const preferred = lastOpened ?? workspace.activeId;
+    return [...workspace.documents.filter(doc => converted.get(doc.id) !== doc.updatedAt).map(studioListItem), ...savedProjects]
+      .sort((a, b) => Number(b.id === preferred) - Number(a.id === preferred) || b.updatedAt.localeCompare(a.updatedAt));
+  }, [workspace.documents, workspace.activeId, savedProjects, lastOpened]);
   const openAuthor = useCallback((id: string, command?: string) => {
     rememberOpened("mermaid/" + id);
     setAuthor({ id, command });
@@ -100,10 +104,14 @@ export default function App() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [openModals, setOpenModals] = useState(0);
   const dismissNotice = useCallback(() => setNotice(null), []);
+  const clearReceipt = useCallback(() => {
+    setNotice(current => current?.tone === "success" && !current.action ? null : current);
+  }, []);
   const registerModal = useCallback(() => {
     setOpenModals((count) => count + 1);
+    clearReceipt();
     return () => setOpenModals((count) => Math.max(0, count - 1));
-  }, []);
+  }, [clearReceipt]);
   const [importing, setImporting] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const workspaceRef = useRef(workspace);
@@ -114,8 +122,15 @@ export default function App() {
   );
   useEffect(() => {
     if (!notice) return;
-    const timer = window.setTimeout(
-      () => setNotice(null),
+    function dismissWhenIdle() {
+      if (document.querySelector(".toast:focus-within, .toast:hover")) {
+        timer = window.setTimeout(dismissWhenIdle, 4_800);
+      } else {
+        setNotice(null);
+      }
+    }
+    let timer = window.setTimeout(
+      dismissWhenIdle,
       notice.action ? 12_000 : notice.tone === "error" ? 8_000 : 4_800,
     );
     return () => window.clearTimeout(timer);
@@ -131,9 +146,10 @@ export default function App() {
   }, []);
   const goHome = useCallback(() => {
     workspaceRef.current.flush();
+    clearReceipt();
     setScreen("home");
     setDialog(null);
-  }, []);
+  }, [clearReceipt]);
   const showExamples = useCallback(() => setDialog("examples"), []);
   const showProjects = useCallback(() => setDialog("projects"), []);
   const showMigration = useCallback(() => {
@@ -164,11 +180,9 @@ export default function App() {
   );
   const createProject = useCallback(
     (template?: DiagramTemplate) => {
-      const project = createDocument(template);
-      if (addProject(project) && template)
-        notify(`Opened ${project.title} as a new project.`);
+      addProject(createDocument(template));
     },
-    [addProject, notify],
+    [addProject],
   );
   const blankProject = useCallback(() => createProject(), [createProject]);
 
@@ -176,8 +190,7 @@ export default function App() {
     const project = workspaceRef.current.document;
     if (!project) return;
     downloadText(serializeProject(project), `${safeFilename(project.title)}.meridian.json`);
-    notify("Project downloaded with source, styling, and presentation scenes.");
-  }, [notify]);
+  }, []);
 
   async function manageCurrentProject(item: ProjectListItem, action: "download" | "duplicate") {
     try {
@@ -206,7 +219,6 @@ export default function App() {
           }
         } finally { db.close(); }
       }
-      notify(action === "download" ? "Project backup downloaded." : "Created and opened a separate copy.");
     } catch (reason) {
       notify(reason instanceof Error ? reason.message : "The project action could not finish.", "error");
     }
@@ -230,13 +242,14 @@ export default function App() {
             return;
           }
           workspaceRef.current.restore(project);
+          rememberOpened(project.id);
           setScreen("studio");
           setDialog(null);
           setNotice(null);
         },
       });
     },
-    [notify],
+    [notify, rememberOpened],
   );
 
   const importFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -285,7 +298,7 @@ export default function App() {
       const id = createDocument().id;
       if (addProject({ ...project, id, updatedAt: new Date().toISOString() })) {
         try { localStorage.setItem("meridian:import/" + id, "1"); } catch { /* optional list annotation */ }
-        notify(`Imported ${project.title || "Untitled diagram"}.`);
+        notify("Imported as a separate project.");
       }
     } catch (reason) {
       notify(
@@ -342,8 +355,12 @@ export default function App() {
     }
   };
 
+  function openBuilder(builder: Builder) {
+    setBuilderParent(dialog === "new" || dialog === "guided" ? dialog : null);
+    setDialog(builder);
+  }
   const actions = {
-    onGuided: () => setDialog("guided"),
+    onBuild: openBuilder,
     onBlank: blankProject,
     onExamples: showExamples,
     onImport: importClick,
@@ -356,7 +373,7 @@ export default function App() {
         resetKey={`${screen}:${dialog}`}
         onHome={goHome}
         onDownload={downloadProject}
-        hasProject={!!workspace.document}
+        hasProject={screen === "studio" && !!workspace.document}
       >
         <div className="application">
           <input
@@ -373,7 +390,7 @@ export default function App() {
               <span>{workspace.warning}</span>
               {workspace.document && (
                 <button onClick={downloadProject}>
-                  Download current project
+                  {screen === "studio" ? "Download current project" : `Download ${workspace.document.title || "untitled diagram"}`}
                 </button>
               )}
               {!workspace.autosave && (
@@ -396,7 +413,7 @@ export default function App() {
               )}
             </div>
           )}
-          {screen === "author" && author ? <Suspense fallback={<div className="app-loading" role="status">Opening your studio…</div>}>
+          {screen === "author" && author ? <Suspense fallback={<div className="app-loading" role="status">Opening diagram…</div>}>
             <V3ProjectSession key={author.id} id={author.id} initialCommand={author.command} onOpenCopy={openAuthor}
               onBack={() => { setScreen("home"); showProjects(); }} navigation={{ notify, onHome: goHome, onNew: showNew,
                 onGuide: showGuide, onExamples: showExamples, onImport: importClick, onProjects: showProjects }} />
@@ -405,8 +422,7 @@ export default function App() {
               fallback={
                 <div className="app-loading" role="status">
                   <LoaderCircle size={24} className="spin" />
-                  <h1>Opening your studio…</h1>
-                  <p>Your project is ready. Loading the editing tools.</p>
+                  <h1>Opening diagram…</h1>
                   <button className="button quiet" onClick={goHome}>
                     Back to home
                   </button>
@@ -430,10 +446,12 @@ export default function App() {
             </Suspense>
           ) : (
             <Home
-              documents={inventory}
+              dialogOpen={dialog !== null}
+              recent={inventory}
+              inventoryReady={inventoryReady}
               inventoryError={inventoryError}
-              activeId={lastOpened ?? workspace.activeId}
               onOpen={open}
+              onChoose={createProject}
               onManage={showProjects}
               onGuide={showGuide}
               {...actions}
@@ -454,7 +472,7 @@ export default function App() {
               <ProjectManager
                 documents={inventory}
                 inventoryStatus={inventoryError || (!inventoryReady ? "Checking saved projects…" : "")}
-                activeId={lastOpened ?? workspace.activeId}
+                activeId={inventory[0]?.id ?? null}
                 onOpen={open}
                 onNew={showNew}
                 onImport={importClick}
@@ -471,10 +489,10 @@ export default function App() {
             )}
             {dialog === "guided" && (
               <GuidedProcessDialog draft={guidedDraft} onDraft={setGuidedDraft} onClose={closeDialog}
-                onRelationshipTable={() => setDialog("guided-table")}
-                onComponents={() => setDialog("components")}
-                onChart={() => setDialog("guided-chart")}
-                onEngineeringFile={() => setDialog("engineering-file")}
+                onRelationshipTable={() => openBuilder("guided-table")}
+                onComponents={() => openBuilder("components")}
+                onChart={() => openBuilder("guided-chart")}
+                onEngineeringFile={() => openBuilder("engineering-file")}
                 onCreated={(id, draftRetained) => {
                   if (draftRetained) notify("Project saved. The local draft could not be cleared.", "error");
                   setGuidedDraft({ title: "", text: "" });
@@ -496,35 +514,26 @@ export default function App() {
                 setGuidedSystems(emptySystemsSession);
                 openAuthor(id);
               }} />}
-            {dialog === "components" && <ComponentProjectDialog onBack={() => setDialog("guided")} onClose={closeDialog}
+            {dialog === "components" && <ComponentProjectDialog onBack={() => setDialog(builderParent)} onClose={closeDialog}
               onCreated={id => { openAuthor(id); }} />}
             {(dialog === "guided-chart" || dialog === "saved-charts") && <ChartProjectDialog onOpened={id => rememberOpened("chart/" + id)} initialId={dialog === "saved-charts" ? chartId : undefined} fromProjects={dialog === "saved-charts"}
-              onBack={() => setDialog(dialog === "saved-charts" ? "projects" : "guided")} onClose={closeDialog} />}
-            {dialog === "engineering-file" && <OpenApiImportDialog onBack={() => setDialog("guided")} onClose={closeDialog}
-              onTerraform={() => setDialog("terraform-file")} onSchema={() => setDialog("schema-file")}
+              onBack={() => setDialog(dialog === "saved-charts" ? "projects" : builderParent)} onClose={closeDialog} />}
+            {dialog === "engineering-file" && <OpenApiImportDialog onBack={() => setDialog(builderParent)} onClose={closeDialog}
+              onFormat={setDialog}
               onCreated={id => { openAuthor(id); }} />}
-            {dialog === "terraform-file" && <TerraformImportDialog onBack={() => setDialog("engineering-file")} onClose={closeDialog}
+            {dialog === "terraform-file" && <TerraformImportDialog onFormat={setDialog} onBack={() => setDialog(builderParent)} onClose={closeDialog}
               onCreated={id => { openAuthor(id); }} />}
-            {dialog === "schema-file" && <SchemaImportDialog onBack={() => setDialog("engineering-file")} onClose={closeDialog}
+            {dialog === "schema-file" && <SchemaImportDialog onFormat={setDialog} onBack={() => setDialog(builderParent)} onClose={closeDialog}
               onCreated={id => { openAuthor(id); }} />}
           </Suspense>
           {dialog === "new" && (
-            <Modal
-              title="How would you like to start?"
-              eyebrow="NEW PROJECT"
-              wide
-              onClose={closeDialog}
-            >
-              <p className="modal-intro">
-                Create a separate project. Your current work stays saved.
-              </p>
+            <Modal title="New project" onClose={closeDialog}>
               <StartChoices {...actions} />
             </Modal>
           )}
           {dialog === "recovery" && (
             <Modal
-              title="Protect your saved work."
-              eyebrow="WORKSPACE RECOVERY"
+              title="Recover workspace"
               onClose={closeDialog}
             >
               <p className="modal-intro">

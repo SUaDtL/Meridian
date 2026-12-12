@@ -22,45 +22,32 @@ function parseSvg(text: string): SVGSVGElement {
   return doc.documentElement as unknown as SVGSVGElement;
 }
 
-function wrap(value: string, max: number): string[] {
-  const words = value.replace(/\s+/g, ' ').trim().split(' ');
-  const lines: string[] = [];
-  let line = '';
-  for (const word of words) {
-    if (line && `${line} ${word}`.length > max) { lines.push(line); line = ''; }
-    if (word.length > max) {
-      if (line) { lines.push(line); line = ''; }
-      for (let index = 0; index < word.length; index += max) lines.push(word.slice(index, index + max));
-    } else line = line ? `${line} ${word}` : word;
-  }
-  if (line) lines.push(line);
-  return lines;
-}
-
 let textMeasure: CanvasRenderingContext2D | null | undefined;
-function wrapHeading(value: string, characters: number, width: number, font: string): string[] {
-  const lines = wrap(value, characters);
+const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+
+function wrapHeading(value: string, width: number, font: string, fallbackWidth: number): string[] {
+  const normalized = value.replace(/\s+/g, ' ').trim();
+  const parts = graphemes ? Array.from(graphemes.segment(normalized), item => item.segment) : Array.from(normalized);
   textMeasure ??= document.createElement('canvas').getContext('2d');
-  if (!textMeasure) return lines;
-  textMeasure.font = font;
-  const measured: string[] = [];
-  for (const line of lines) {
-    let remaining = line;
-    while (remaining && textMeasure.measureText(remaining).width > width) {
-      let low = 1, high = remaining.length;
-      while (low < high) {
-        const middle = Math.ceil((low + high) / 2);
-        if (textMeasure.measureText(remaining.slice(0, middle)).width <= width) low = middle;
-        else high = middle - 1;
-      }
-      const space = remaining.lastIndexOf(' ', low);
-      const end = space > 0 ? space : low;
-      measured.push(remaining.slice(0, end).trimEnd());
-      remaining = remaining.slice(end).trimStart();
+  if (textMeasure) textMeasure.font = font;
+  const lines: string[] = [];
+  let start = 0;
+  while (start < parts.length) {
+    let low = start + 1, high = parts.length;
+    while (low < high) {
+      const end = Math.ceil((low + high) / 2);
+      const length = textMeasure
+        ? textMeasure.measureText(parts.slice(start, end).join('')).width
+        : (end - start) * fallbackWidth;
+      if (length <= width) low = end;
+      else high = end - 1;
     }
-    if (remaining) measured.push(remaining);
+    const space = low < parts.length ? parts.lastIndexOf(' ', low) : -1;
+    const end = space > start ? space : low;
+    lines.push(parts.slice(start, end).join('').trimEnd());
+    start = parts[end] === ' ' ? end + 1 : end;
   }
-  return measured;
+  return lines;
 }
 
 export interface ExportFrameOptions { target?: "current" | "slide" | "figure"; transparent?: boolean; animated?: boolean; includeFrame?: boolean }
@@ -102,8 +89,13 @@ export function buildExportFrame(result: RenderResult, doc: FrameDocument, opts:
   const pad = framed ? Math.max(0, Math.min(240, Number.isFinite(settings.padding) ? settings.padding : 48)) : 12;
   let width = Math.max(result.width + 2 * pad, framed && settings.showTitle ? 640 : 120);
   const font = settings.font === 'mono' ? 'Consolas, "Liberation Mono", monospace' : 'Arial, Helvetica, sans-serif';
-  const titleLines = framed && settings.showTitle ? wrapHeading(doc.title || 'Untitled diagram', Math.max(24, Math.floor((width - 2 * pad) / 16)), width - 2 * pad, `600 28px ${font}`) : [];
-  const subtitleLines = framed && settings.showTitle && doc.subtitle ? wrapHeading(doc.subtitle, Math.max(36, Math.floor((width - 2 * pad) / 8.5)), width - 2 * pad, `15px ${font}`) : [];
+  // Long lines can overhang the advance width reported by canvas.
+  const inkAllowance = 2;
+  const headingWidth = width - 2 * (pad + inkAllowance);
+  const titleLines = framed && settings.showTitle ? wrapHeading(doc.title || 'Untitled diagram', headingWidth, `600 28px ${font}`, 28) : [];
+  const subtitleLines = framed && settings.showTitle && doc.subtitle ? wrapHeading(doc.subtitle, headingWidth, `15px ${font}`, 15) : [];
+  const wrapped = titleLines.length > 1 || subtitleLines.length > 1;
+  const headingX = wrapped ? pad + inkAllowance : Math.max(pad, inkAllowance);
   const headingHeight = titleLines.length ? titleLines.length * 34 + subtitleLines.length * 23 + 30 : 0;
   const footerHeight = framed && settings.showBrand ? 30 : 0;
   let height = result.height + 2 * pad + headingHeight + footerHeight;
@@ -140,11 +132,11 @@ export function buildExportFrame(result: RenderResult, doc: FrameDocument, opts:
   }
   if (titleLines.length) {
     titleLines.forEach((line, index) => {
-      const node = element(xml, 'text', { x: pad, y: pad + 24 + index * 34, fill: theme.text, 'font-size': 28, 'font-weight': 600, 'font-family': font, 'data-frame-label': 'title' });
+      const node = element(xml, 'text', { x: headingX, y: pad + 24 + index * 34, fill: theme.text, 'font-size': 28, 'font-weight': 600, 'font-family': font, 'data-frame-label': 'title' });
       node.textContent = line; outer.append(node);
     });
     subtitleLines.forEach((line, index) => {
-      const node = element(xml, 'text', { x: pad, y: pad + titleLines.length * 34 + 18 + index * 23, fill: theme.muted, 'font-size': 15, 'font-family': font, 'data-frame-label': 'subtitle' });
+      const node = element(xml, 'text', { x: headingX, y: pad + titleLines.length * 34 + 18 + index * 23, fill: theme.muted, 'font-size': 15, 'font-family': font, 'data-frame-label': 'subtitle' });
       node.textContent = line; outer.append(node);
     });
   }

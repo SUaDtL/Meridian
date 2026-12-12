@@ -42,6 +42,7 @@ test('maps a local relationship table and exports distinct identities for duplic
   await page.getByRole('button', { name: 'Systems and relationships' }).click();
   await expect(dialog.getByLabel('Relationship source')).toHaveValue('3');
   await dialog.getByRole('button', { name: 'Preview relationships' }).click();
+  await dialog.getByText('Review relationships', { exact: true }).click();
   await expect(dialog.getByRole('list', { name: 'Reviewed relationships' })).toContainText('Service (row 3) → Service (row 2)');
   await expect(dialog.getByText(/Draft saved locally at .* · expires/)).toBeVisible();
   const stored = await readDrafts(page);
@@ -167,6 +168,7 @@ test('inserts a mapped table after rejecting a stale target and keeps unmapped b
   await preview.click();
   await expect(insert).toBeEnabled();
   await expect(wizard.getByText('Attachment Intake (A) → Service (row 3)', { exact: true })).toBeVisible();
+  await wizard.getByText('Review relationships', { exact: true }).click();
   await expect(wizard.getByRole('list', { name: 'Reviewed relationships' })).toHaveText('Service (row 3) → Service (row 2)');
 
   const second = await page.context().newPage();

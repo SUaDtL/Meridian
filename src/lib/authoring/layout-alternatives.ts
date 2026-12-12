@@ -6,9 +6,9 @@ import { validateMermaidProject } from './validate-mermaid-project';
 type LayoutSettings = Pick<StudioSettings, 'layout' | 'spacing' | 'curve'>;
 
 const definitions = {
-  compact: { title: 'Compact', description: 'Closer spacing with the Dagre engine.', settings: { layout: 'dagre', spacing: 'compact', curve: 'linear' } },
-  balanced: { title: 'Balanced', description: 'Balanced spacing with the ELK engine.', settings: { layout: 'elk', spacing: 'balanced', curve: 'basis' } },
-  presentation: { title: 'Presentation', description: 'More room between elements with the Dagre engine.', settings: { layout: 'dagre', spacing: 'airy', curve: 'basis' } },
+  compact: { title: 'Compact', description: 'Tight spacing and straight segments.', settings: { layout: 'dagre', spacing: 'compact', curve: 'linear' } },
+  balanced: { title: 'Balanced', description: 'Even spacing and curved connections.', settings: { layout: 'elk', spacing: 'balanced', curve: 'basis' } },
+  presentation: { title: 'Presentation', description: 'Wider gaps and curved connections.', settings: { layout: 'dagre', spacing: 'airy', curve: 'basis' } },
 } as const satisfies Record<string, { title: string; description: string; settings: LayoutSettings }>;
 
 export type LayoutAlternativeId = keyof typeof definitions;

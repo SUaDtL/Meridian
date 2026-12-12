@@ -26,7 +26,7 @@ export default function ProcessConnectionTable({ steps, connections, disabled, e
   return (
     <fieldset disabled={disabled} className="guided-process-fieldset">
       <legend>Explicit connections</legend>
-      <p>Unchanged connections are retained. Review the decision branches. Use the same destination to join branches, or mark the last step of each branch as an end.</p>
+      <p className="muted-note">To join branches, choose the same destination. Otherwise mark the final step of each branch as an end.</p>
       <ol className="guided-process-connections">
         {connections.edges.map((edge, index) => (
           <li key={edge.id}>

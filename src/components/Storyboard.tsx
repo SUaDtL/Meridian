@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Camera, Check, ChevronDown, Copy, Film, Focus, Layers, Minus, Pause, Play, Plus, RotateCcw, Route, Search, SkipBack, SkipForward, Square, Trash2, Undo2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Camera, Check, ChevronDown, Copy, Focus, Layers, Minus, Pause, Play, Plus, RotateCcw, Route, Search, SkipBack, SkipForward, Square, Trash2, Undo2, X } from 'lucide-react';
 import type { RenderElement } from '../types/design';
 import type { StoryboardState, StoryPlaybackAction, StoryPlaybackState, StoryScene } from '../types/storyboard';
 import { createEmptyStoryboard, createScene, duplicateScene, expandStorySelection, missingStoryTargets, removeMissingStoryTargets, restoreMissingStoryTargets, storyboardDuration, type MissingStoryTargets } from '../lib/storyboard';
@@ -137,56 +137,64 @@ const SceneEditor = memo(function SceneEditor({ scene, index, count, elements, s
     setTargetNotice(''); onPatch({ visible });
   };
   return <div className="sb-editor">
-    <div className="sb-edit-heading"><span>EDIT SCENE {index + 1}</span><div>
-      <button className="sb-icon" type="button" onClick={() => onMove(-1)} disabled={playing || index === 0} aria-label="Move scene earlier" title="Move earlier"><ArrowUp size={16} /></button>
-      <button className="sb-icon" type="button" onClick={() => onMove(1)} disabled={playing || index >= count - 1} aria-label="Move scene later" title="Move later"><ArrowDown size={16} /></button>
+    <div className="sb-edit-heading">
+      <label htmlFor={`${id}-title`}>Scene title</label>
+      <div>
+        {count > 1 && <>
+          <button className="sb-icon" type="button" onClick={() => onMove(-1)} disabled={playing || index === 0} aria-label="Move scene earlier" title="Move earlier"><ArrowUp size={16} /></button>
+          <button className="sb-icon" type="button" onClick={() => onMove(1)} disabled={playing || index >= count - 1} aria-label="Move scene later" title="Move later"><ArrowDown size={16} /></button>
+        </>}
       <button className="sb-icon" type="button" onClick={onDuplicate} disabled={playing || count >= 50} aria-label="Duplicate scene" title="Duplicate scene"><Copy size={16} /></button>
       <button className="sb-icon sb-delete" type="button" onClick={onDelete} disabled={playing} aria-label="Delete scene" title="Delete scene"><Trash2 size={16} /></button>
     </div></div>
     {playing && <div className="sb-edit-paused"><span>Pause playback to edit this scene.</span><button type="button" onClick={onPause}><Pause size={13} />Pause to edit</button></div>}
     <fieldset className="sb-fieldset" disabled={playing}>
-      <label className="sb-field" htmlFor={`${id}-title`}>Scene title<input id={`${id}-title`} type="text" maxLength={120} value={scene.title} onChange={event => onPatch({ title: event.target.value })} placeholder={`Scene ${index + 1}`} /></label>
-      <button type="button" className="sb-preview-scene" aria-label="Preview this scene" onClick={onPreview} disabled={!!disabledReason}><Play size={14} />Preview this scene<span>Show its finished view</span></button>
+      <div className="sb-title-row">
+        <input id={`${id}-title`} type="text" maxLength={120} value={scene.title} onChange={event => onPatch({ title: event.target.value })} placeholder={`Scene ${index + 1}`} />
+        <button type="button" className="sb-preview-scene" aria-label="Preview this scene" title="Preview this scene" onClick={onPreview} disabled={!!disabledReason}>
+          <Play size={14} />Preview
+        </button>
+      </div>
       <label className="sb-field">Public scene description
         <textarea className="notes-editor" rows={2} maxLength={2000} value={scene.publicDescription ?? ''}
-          placeholder="Explain this scene’s focus and what its connections mean."
           onChange={event => onPatch({ publicDescription: event.target.value })} />
       </label>
-      <label className="sb-field">Presenter notes<textarea className="notes-editor" rows={2} maxLength={2000} value={scene.notes ?? ""} onChange={event => onPatch({ notes: event.target.value })}/></label>
+      <label className="sb-field" htmlFor={`${id}-notes`}>Presenter notes
+        <textarea id={`${id}-notes`} className="notes-editor" rows={2} maxLength={2000} aria-describedby={`${id}-privacy`}
+          value={scene.notes ?? ""} onChange={event => onPatch({ notes: event.target.value })} />
+      </label>
+      <p id={`${id}-privacy`} className="sb-note sb-privacy">Private to the editor and project backups.</p>
       <Section title="Timing" icon={<RotateCcw size={15} />} summary={`${scene.duration}s · ${scene.transition ? `${scene.transition}s entrance` : 'Cut'}`} initialOpen>
         <TimingField id={`${id}-duration`} label="Duration" value={scene.duration} min={0.5} max={120} step={0.5} presets={[3, 5, 10]} onCommit={value => onPatch({ duration: value, transition: Math.min(scene.transition, value) })} />
         <TimingField id={`${id}-transition`} label="Transition" value={scene.transition} min={0} max={Math.min(10, scene.duration)} step={0.1} presets={[0, 0.3, 0.7, 1.2]} onCommit={value => onPatch({ transition: value })} />
         <label className="sb-field" htmlFor={`${id}-easing`}>Camera and entrance movement<select id={`${id}-easing`} value={scene.easing} onChange={event => onPatch({ easing: event.target.value as StoryScene['easing'] })}><option value="ease-in-out">Smooth start and finish</option><option value="ease-out">Quick start, gentle finish</option><option value="linear">Steady pace</option></select></label>
-        <p className="sb-note">Duration includes the entrance. Play shows the transition; Preview shows the finished scene.</p>
+        <p className="sb-note">Duration includes the transition.</p>
       </Section>
       {!!missing.keys.length && <div className="sb-missing" role="status"><strong>{missing.keys.length} missing {missing.keys.length === 1 ? 'target' : 'targets'}</strong><p>These IDs are no longer in the rendered source. Keep them to restore later, or remove their scene references.</p><details><summary>Review missing IDs</summary><ul>{missing.keys.slice(0, 12).map(key => <li key={key}>{key}</li>)}</ul>{missing.keys.length > 12 && <small>And {missing.keys.length - 12} more.</small>}</details><button type="button" onClick={onCleanMissing} disabled={!!disabledReason}>Remove missing targets</button></div>}
       <fieldset className="sb-fieldset" disabled={!!disabledReason}>
         <Section title="Visible elements" icon={<Layers size={15} />} summary={scene.visible === null ? 'Full diagram' : `${scene.visible.length} chosen`} initialOpen>
-          <p className="sb-note sb-note-first">Choose what appears in this scene. Other scene controls only affect elements that are visible.</p>
           <div className="sb-choices" role="group" aria-label="Scene visibility"><button type="button" aria-pressed={scene.visible === null} onClick={() => onPatch({ visible: null })}>Full diagram</button><button type="button" aria-pressed={scene.visible !== null} onClick={() => onPatch({ visible: scene.visible ?? [] })}>Choose elements</button></div>
           {scene.visible !== null && <ElementPicker elements={elements} selected={scene.visible} onChange={visible => onPatch({ visible })} label="Visible elements" canvasSelection={selectedElement} />}
           <label className="sb-field sb-field-spaced" htmlFor={`${id}-reveal`}>Entrance order<select id={`${id}-reveal`} value={scene.reveal} onChange={event => onPatch({ reveal: event.target.value as StoryScene['reveal'] })}><option value="together">Reveal together</option><option value="sequence">Reveal one by one</option></select></label>
           {scene.visible?.length === 0 && <p className="sb-note sb-warning">This scene is empty. Choose an element above or show the full diagram.</p>}
         </Section>
         <Section title="Camera" icon={<Camera size={15} />} summary={scene.camera.mode === 'fit' ? 'Full view' : `${scene.camera.keys.length} targets`}>
-          <p className="sb-note sb-note-first">Framing changes the view without hiding elements. Choose a node or group to move the camera toward it.</p>
           <div className="sb-choices" role="group" aria-label="Scene camera"><button type="button" aria-pressed={scene.camera.mode === 'fit'} onClick={() => onPatch({ camera: { ...scene.camera, mode: 'fit' } })}>Fit diagram</button><button type="button" aria-pressed={scene.camera.mode === 'elements'} onClick={() => onPatch({ camera: { ...scene.camera, mode: 'elements', keys: scene.camera.keys.length ? scene.camera.keys : selectedElement ? [selectedElement.key] : [] } })}>Focus region</button></div>
           {scene.camera.mode === 'elements' && <><ElementPicker elements={elements} selected={scene.camera.keys} onChange={keys => onPatch({ camera: { ...scene.camera, keys } })} label="Camera targets" canvasSelection={selectedElement} expandGroups={false} /><label className="sb-range-field">Space around the focus <output>{scene.camera.padding}px</output><input type="range" min="8" max="240" step="4" value={scene.camera.padding} onChange={event => onPatch({ camera: { ...scene.camera, padding: Number(event.target.value) } })} /></label>{!scene.camera.keys.some(key => available.has(key)) && <p className="sb-note sb-warning">Choose a camera target. Until then, the full diagram is shown.</p>}</>}
         </Section>
         <Section title="Spotlight" icon={<Focus size={15} />} summary={scene.highlight.length ? `${scene.highlight.length} bright` : 'Off'}>
-          <p className="sb-note sb-note-first">Keep these visible elements bright and dim the others. Spotlight does not hide anything or move the camera.</p>
+          <p className="sb-note sb-note-first">Dims everything outside the selection.</p>
           <ElementPicker elements={elements} selected={scene.highlight} onChange={highlight => onPatch({ highlight })} label="Spotlight elements" canvasSelection={selectedElement} />
           {!!invisibleHighlights && <p className="sb-note sb-warning">{invisibleHighlights} spotlight {invisibleHighlights === 1 ? 'target is' : 'targets are'} hidden. <button type="button" className="sb-inline-action" onClick={() => revealChosen(scene.highlight)}>Make them visible</button></p>}
         </Section>
         <Section title="Connector flow" icon={<Route size={15} />} summary={scene.flow.length ? `${scene.flow.length} paths` : 'Off'}>
-          <p className="sb-note sb-note-first">Animate directional flow along these visible connectors. Flow stays still while paused and is hidden with reduced motion.</p>
+          <p className="sb-note sb-note-first">Flow appears during playback unless reduced motion is on.</p>
           <ElementPicker elements={edges} selected={scene.flow} onChange={flow => onPatch({ flow })} label="Flow connectors" canvasSelection={selectedElement} expandGroups={false} />
           {!!invisibleFlow && <p className="sb-note sb-warning">{invisibleFlow} chosen {invisibleFlow === 1 ? 'connector is' : 'connectors are'} hidden. <button type="button" className="sb-inline-action" onClick={() => revealChosen(scene.flow)}>Make them visible</button></p>}
         </Section>
       </fieldset>
       {targetNotice && <p className="sb-note sb-warning" role="status">{targetNotice}</p>}
     </fieldset>
-    <p className="sb-footer-note">Scenes stay with the project. Export HTML for a portable presentation with these same controls and motion preferences.</p>
   </div>;
 });
 
@@ -290,15 +298,29 @@ export default function Storyboard({ storyboard, elements, selectedKey, selected
   const previewActive = useCallback(() => select(activeIndex, true), [select, activeIndex]);
   const pause = useCallback(() => actions.current.onPlayback('pause'), []);
   const currentIndex = playback?.sceneIndex ?? 0;
-  const current = playback ? story.scenes[playback.sceneIndex] : undefined;
+  const sceneList = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Keep the selected row visible without scrolling the rest of the editor.
+    const list = sceneList.current;
+    const row = list?.children[activeIndex];
+    if (!list || !row) return;
+    const bounds = list.getBoundingClientRect();
+    const current = row.getBoundingClientRect();
+    if (current.top < bounds.top) list.scrollTop -= bounds.top - current.top;
+    else if (current.bottom > bounds.bottom) list.scrollTop += current.bottom - bounds.bottom;
+  }, [activeIndex, story.scenes.length]);
   const controlsDisabled = !story.scenes.length || !!disabledReason;
   return <section className="sb-storyboard" aria-label="Presentation storyboard">
-    <header className="sb-heading"><div><Film size={17} /><strong>Storyboard</strong><span>{story.scenes.length}/50</span></div>{!!story.scenes.length && <button type="button" className="sb-add" onClick={add} disabled={story.scenes.length >= 50 || playback?.playing} aria-label="Add scene"><Plus size={15} />Add scene</button>}</header>
+    {!!story.scenes.length && <header className="sb-heading">
+      <div><strong>Scenes</strong><span>{story.scenes.length}{story.scenes.length >= 45 && "/50"}</span></div>
+      <button type="button" className="sb-add" onClick={add} disabled={story.scenes.length >= 50 || playback?.playing} aria-label="Add scene">
+        <Plus size={15} />Add scene
+      </button>
+    </header>}
     {selectedElement && <button type="button" className="button secondary" disabled={!!disabledReason || story.scenes.length >= 50 || playback?.playing}
       onClick={addFromSelection}><Focus size={15}/>Scene from selected neighborhood</button>}
     {disabledReason && <p className="sb-disabled-note" role="status">{disabledReason} Scene names and timing can still be edited.</p>}
     {!!story.scenes.length && <div className="sb-playback">
-      <div className="sb-now"><span>{playback?.playing ? 'PLAYING' : playback?.preview ? 'PREVIEW' : playback ? 'PAUSED' : 'DIAGRAM VIEW'}</span><strong>{current?.title || (current ? `Scene ${currentIndex + 1}` : 'Choose a scene to preview')}</strong></div>
       <div className="sb-transport" role="group" aria-label="Storyboard playback">
         <button type="button" className="sb-icon" aria-label="Restart storyboard" title="Play from the beginning" disabled={controlsDisabled} onClick={() => onPlayback('restart')}><RotateCcw size={16} /></button>
         <button type="button" className="sb-icon" aria-label="Previous scene" title="Previous scene" disabled={controlsDisabled || currentIndex <= 0} onClick={() => onPlayback('previous')}><SkipBack size={16} /></button>
@@ -306,16 +328,21 @@ export default function Storyboard({ storyboard, elements, selectedKey, selected
         <button type="button" className="sb-icon" aria-label="Next scene" title="Next scene" disabled={controlsDisabled || currentIndex >= story.scenes.length - 1} onClick={() => onPlayback('next')}><SkipForward size={16} /></button>
         <button type="button" className="sb-icon" aria-label="End storyboard preview" title="Return to the full diagram" disabled={!playback} onClick={() => onPlayback('stop')}><Square size={15} /></button>
       </div>
-      <div className="sb-time"><span>{playback?.preview ? `Scene ${currentIndex + 1}` : timeLabel(playback?.time || 0)}<small> / {timeLabel(duration)}</small></span><label><input type="checkbox" checked={story.loop} onChange={event => onChange({ ...story, loop: event.target.checked })} />Loop</label></div>
+      <div className="sb-time"><span>{timeLabel(playback?.time || 0)}<small> / {timeLabel(duration)}</small></span><label><input type="checkbox" checked={story.loop} onChange={event => onChange({ ...story, loop: event.target.checked })} />Loop</label></div>
       <input className="sb-scrubber" type="range" min="0" max={duration || 1} step="0.05" value={playback?.time || 0} disabled={controlsDisabled} onChange={event => onPlayback('seek', Number(event.target.value))} aria-label="Storyboard playhead" aria-valuetext={playback?.preview ? `Preview of scene ${currentIndex + 1}` : `${timeLabel(playback?.time || 0)} of ${timeLabel(duration)}`} />
-      <div className="sb-time-track" aria-label="Scene sequence">{story.scenes.map((item, index) => <button key={item.id} type="button" style={{ flexGrow: item.duration }} className={playback?.sceneIndex === index ? 'is-playing' : item.id === scene?.id ? 'is-selected' : ''} title={`${item.title}: ${item.duration} seconds`} aria-label={`Preview ${item.title || `scene ${index + 1}`}`} disabled={!!disabledReason} onClick={() => select(index)}>{index + 1}</button>)}</div>
+      {story.scenes.length > 1 && <div className="sb-time-track" aria-hidden="true">
+        {story.scenes.map((item, index) => <span key={item.id} style={{ flexGrow: item.duration }}
+          className={playback?.sceneIndex === index || (!playback && item.id === scene?.id) ? 'is-selected' : ''} />)}
+      </div>}
     </div>}
     <div className="sb-scroll">
       {undo && <div className="sb-undo" role="status"><span>{undo.kind === 'delete' ? `Removed “${undo.scene.title || 'Untitled scene'}”.` : 'Removed missing targets.'}</span><button type="button" onClick={restore} disabled={undo.kind === 'delete' && story.scenes.length >= 50}><Undo2 size={14} />Undo</button><button type="button" className="sb-icon" aria-label="Dismiss undo notice" onClick={() => setUndo(null)}><X size={14} /></button></div>}
-      {!scene ? <div className="sb-empty"><span className="sb-empty-mark"><Film size={26} /></span><h3>Tell the story in steps.</h3><p>Start with a full view, then duplicate it to reveal more, focus the camera, or follow a connector.</p><button className="sb-primary" type="button" onClick={add}><Plus size={16} />Create first scene</button><span>Your diagram source stays unchanged.</span></div> : <>
-        <div className="sb-scenes" role="group" aria-label="Scenes">{story.scenes.map((item, index) => <button type="button" key={item.id} className={`sb-scene ${item.id === scene.id ? 'is-active' : ''}`} aria-pressed={item.id === scene.id} onClick={() => select(index)}>
+      {!scene ? <div className="sb-empty">
+        <button className="sb-primary" type="button" onClick={add}><Plus size={16} />Create first scene</button>
+      </div> : <>
+        {story.scenes.length > 1 && <div ref={sceneList} className="sb-scenes" role="group" aria-label="Scenes">{story.scenes.map((item, index) => <button type="button" key={item.id} className={`sb-scene ${item.id === scene.id ? 'is-active' : ''}`} aria-pressed={item.id === scene.id} onClick={() => select(index)}>
           <span className="sb-scene-number">{String(index + 1).padStart(2, '0')}</span><span className="sb-scene-copy"><strong>{item.title || `Scene ${index + 1}`}</strong><small>{item.visible === null ? 'Full diagram' : `${item.visible.length} visible`}{item.camera.mode === 'elements' ? ' · Focused camera' : ''}</small></span><span className="sb-scene-duration">{item.duration}s</span>
-        </button>)}</div>
+        </button>)}</div>}
         <SceneEditor scene={scene} index={activeIndex} count={story.scenes.length} elements={elements} selectedElement={selectedElement} playing={!!playback?.playing} disabledReason={disabledReason} onPatch={patchScene} onMove={move} onDuplicate={duplicate} onDelete={remove} onPreview={previewActive} onPause={pause} onCleanMissing={cleanMissing} />
       </>}
     </div>

@@ -78,7 +78,6 @@ export default function HeadingEditor<Project extends HeadingDocument>({
   return (
     <Modal
       title="Edit heading"
-      eyebrow="ON YOUR CANVAS"
       onClose={onClose}
       busy={busy}
       initialFocus={`[name="${field}"]`}
@@ -102,7 +101,7 @@ export default function HeadingEditor<Project extends HeadingDocument>({
             onFocus={(event) => event.target.select()}
             placeholder="Untitled diagram"
           />
-          <small>{title.length} / 120</small>
+          {title.length >= 100 && <small>{title.length} / 120</small>}
         </label>
         <label>
           Subtitle
@@ -113,9 +112,9 @@ export default function HeadingEditor<Project extends HeadingDocument>({
             maxLength={240}
             readOnly={busy}
             onChange={(event) => setSubtitle(event.target.value)}
-            placeholder="Optional context for your audience"
+            placeholder="Optional"
           />
-          <small>{subtitle.length} / 240</small>
+          {subtitle.length >= 220 && <small>{subtitle.length} / 240</small>}
         </label>
         <label className="check-label">
           <input
@@ -126,7 +125,7 @@ export default function HeadingEditor<Project extends HeadingDocument>({
           />
           <span>
             Show heading on canvas
-            <small>Your title also names this project and its exports.</small>
+            {!show && <small>The title still names the project and exported files.</small>}
           </span>
         </label>
         {message && <p role="alert">{message}</p>}

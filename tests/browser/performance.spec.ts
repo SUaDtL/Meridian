@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { DRAWING, openExample, ready } from './helpers';
 
 interface Work { layouts: number; decorations: number; svgParses: number; }
-type MeasuredWindow = Window & { __meridianWork: Work; __meridianDiagram?: Element | null };
+type MeasuredWindow = Window & { __meridianWork?: Work; __meridianDiagram?: Element | null };
 
 async function measureWork(page: Page) {
   await page.addInitScript(() => {
@@ -26,7 +26,11 @@ async function measureWork(page: Page) {
   });
 }
 
-const work = (page: Page) => page.evaluate(() => ({ ...(window as MeasuredWindow).__meridianWork }));
+const work = (page: Page) => page.evaluate(() => {
+  const result = (window as MeasuredWindow).__meridianWork;
+  if (!result) throw new Error('Rendering measurements were not initialized.');
+  return { ...result };
+});
 
 test('welcome downloads only its small entry graph and does not initialize a diagram or editor', async ({ page, request }) => {
   await measureWork(page);
@@ -154,4 +158,31 @@ test('portable application still opens and renders without a server or runtime n
   await openExample(page);
   await expect(page.locator(DRAWING)).toBeVisible();
   expect(network).toEqual([]);
+});
+
+test('Home loads local example artwork only for an empty workspace, and embeds it in the portable file', async ({ page }) => {
+  const previews = page.locator('.home-previews img');
+  const checkImages = async () => {
+    await expect(previews).toHaveCount(4);
+    await expect.poll(() => previews.evaluateAll(images => images.every(image =>
+      image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0))).toBe(true);
+  };
+  await page.goto('/');
+  await checkImages();
+  const urls = await previews.evaluateAll(images => images.map(image => (image as HTMLImageElement).src));
+  expect(urls.every(url => url.startsWith(new URL('/', page.url()).href) && url.endsWith('.webp'))).toBe(true);
+  await page.locator('.home-previews button').first().click();
+  await ready(page);
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^Continue project:/ })).toBeVisible();
+  await expect(previews).toHaveCount(0);
+  const requests = await page.evaluate(() => performance.getEntriesByType('resource').map(entry => entry.name));
+  expect(requests.filter(url => urls.includes(url))).toEqual([]);
+
+  await page.context().setOffline(true);
+  await page.goto(pathToFileURL(resolve('standalone/Meridian.html')).href);
+  await checkImages();
+  expect(await previews.evaluateAll(images => images.every(image =>
+    (image as HTMLImageElement).src.startsWith('data:image/webp')))).toBe(true);
 });

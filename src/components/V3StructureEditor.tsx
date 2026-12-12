@@ -1,3 +1,4 @@
+import { useFocusAfterUpdate } from "../hooks/useFocusAfterUpdate";
 import { AuthoringWorkerTimeout } from "../lib/authoring/authoring-worker";
 import { useEffect, useRef, useState } from "react";
 import Modal from "./Modal";
@@ -64,6 +65,7 @@ export default function V3StructureEditor({ editor, nodes, edges, group, movable
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<Preview>();
   const [painted, setPainted] = useState(false);
+  const focusAfterUpdate = useFocusAfterUpdate(busy);
   const [destination, setDestination] = useState<EditDestination>();
   const work = useRef<AbortController | undefined>(undefined);
   const operationField = useRef<HTMLSelectElement>(null);
@@ -134,13 +136,13 @@ export default function V3StructureEditor({ editor, nodes, edges, group, movable
   function requestSwitch(next: EditDestination) {
     if (dirtyLabel) {
       setDestination(next);
-      requestAnimationFrame(() => keepDraft.current?.focus());
+      focusAfterUpdate(() => keepDraft.current);
     } else switchTo(next);
   }
 
   function continueTo(next: EditDestination) {
     switchTo(next);
-    if (!("switchProject" in next)) requestAnimationFrame(() => ("target" in next ? targetField : operationField).current?.focus());
+    if (!("switchProject" in next)) focusAfterUpdate(() => ("target" in next ? targetField : operationField).current);
   }
 
   function editBranch(index: number, branch: DecisionBranch) {
@@ -181,7 +183,7 @@ export default function V3StructureEditor({ editor, nodes, edges, group, movable
         if (reason instanceof AuthoringWorkerTimeout) setRetryMode(extended ? "reduce" : "retry");
         setError(extended && reason instanceof AuthoringWorkerTimeout ? "Planning timed out again. Try a smaller diagram before previewing this edit."
           : reason instanceof Error ? reason.message : "The edit could not be previewed.");
-        if (destination) requestAnimationFrame(() => labelField.current?.focus());
+        if (destination) focusAfterUpdate(() => labelField.current);
       }
     } finally {
       work.current = undefined;
@@ -261,7 +263,7 @@ export default function V3StructureEditor({ editor, nodes, edges, group, movable
           <div className="dialog-actions">
             <button type="button" className="button quiet" ref={keepDraft} disabled={busy} onClick={() => {
               setDestination(undefined);
-              requestAnimationFrame(() => labelField.current?.focus());
+              focusAfterUpdate(() => labelField.current);
             }}>Keep editing</button>
             <button type="button" className="button secondary" disabled={busy} onClick={() => continueTo(destination)}>Discard label and continue</button>
             <button type="submit" className="button primary" disabled={busy || !canPlan}>{retryLabel ?? "Review label before saving"}</button>
@@ -445,8 +447,8 @@ export default function V3StructureEditor({ editor, nodes, edges, group, movable
           <button className="button quiet" type="button" onClick={onClose}>Cancel</button>
           {!destination && labelChoices && originalLabel !== undefined && <button className="button quiet" type="button" disabled={busy}
             onClick={() => requestSwitch({ switchProject: true })}>Switch project</button>}
-          {!destination && <button className="button secondary" type="submit" disabled={busy || !canPlan}>{retryLabel ?? "Preview change"}</button>}
-          <button className="button primary" type="button" ref={applyButton} disabled={!preview || !painted || busy}
+          {!destination && <button className={`button ${preview ? "secondary" : "primary"}`} type="submit" disabled={busy || !canPlan}>{retryLabel ?? "Preview change"}</button>}
+          <button className={`button ${preview ? "primary" : "quiet"}`} type="button" ref={applyButton} disabled={!preview || !painted || busy}
             onClick={apply}>{destination ? "Save label and continue" : "Apply change"}</button>
         </div>
       </form>

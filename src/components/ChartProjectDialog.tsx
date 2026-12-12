@@ -1,6 +1,7 @@
 import { downloadBlob } from "../lib/download";
 import { getTheme } from "../lib/themes";
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { Download, Redo2, Undo2 } from "lucide-react";
 import Modal from "./Modal";
 import ChartFigure, { describeChart } from "./ChartFigure";
 import ChartDataTable, { chartHtml } from "./ChartDataTable";
@@ -11,6 +12,7 @@ import Worker from "../lib/authoring/chart-input.worker?worker&inline";
 import { chartDataLimits, chartJsonBytes, convertChartCell, type ChartDataset, type ChartField, type ChartProject, type ChartSpec, type FieldType } from "../lib/authoring/chart-data";
 import { openChartProjectEditor } from "../lib/authoring/chart-editor";
 import type { ChartInput, ChartInputFormat, ColumnConfirmation, ConfirmedChartInput } from "../lib/authoring/chart-input";
+import { suggestDelimiter } from "../lib/authoring/delimited-input";
 import { canonicalChartNumber, type NumberLocale } from "../lib/authoring/chart-numbers";
 import { parseChartProject, validateChartProject } from "../lib/authoring/chart-project";
 import type { ReadyProposal } from "../lib/authoring/proposals";
@@ -72,8 +74,10 @@ export default function ChartProjectDialog({ onBack, onClose, onOpened, initialI
   const [drafts, setDrafts] = useState<ChartCheckpoint[]>([]);
   const [checkpoint, setCheckpoint] = useState<ChartCheckpoint>();
   const [format, setFormat] = useState<ChartInputFormat>(",");
+  const manualFormat = useRef(false);
   const [paste, setPaste] = useState("");
   const [file, setFile] = useState<File>();
+  const dataFile = useRef<HTMLInputElement>(null);
   const [raw, setRaw] = useState<ChartInput>();
   const [columns, setColumns] = useState<ColumnConfirmation[]>([]);
   const [excludedColumns, setExcludedColumns] = useState<ReadonlySet<number>>(new Set());
@@ -103,9 +107,7 @@ export default function ChartProjectDialog({ onBack, onClose, onOpened, initialI
   const active = useRef<AbortController | null>(null);
   const chartSession = useRef<{ db: IDBDatabase; editor: ChartEditor } | null>(null);
   const editingBase = useRef<ChartProject | undefined>(undefined);
-  const stepHeading = useRef<HTMLHeadingElement>(null);
   const svg = useRef<SVGSVGElement>(null);
-  const stepFocus = useRef(false);
 
   useEffect(() => {
     const media = window.matchMedia(compactMappingQuery);
@@ -119,10 +121,6 @@ export default function ChartProjectDialog({ onBack, onClose, onOpened, initialI
     chartSession.current?.editor.dispose();
     chartSession.current?.db.close();
   }, []);
-  useEffect(() => {
-    if (stepFocus.current) stepHeading.current?.focus();
-    stepFocus.current = true;
-  }, [stage]);
   useEffect(() => {
     let current = true;
     void (async () => {
@@ -175,7 +173,15 @@ export default function ChartProjectDialog({ onBack, onClose, onOpened, initialI
     setFile(selected);
     if (selected) setPaste("");
     resetNotice();
-    if (selected && (/\.(json|tsv)$/i).test(selected.name)) setFormat(selected.name.toLowerCase().endsWith(".json") ? "json" : "\t");
+    if (!selected) return;
+    const name = selected.name.toLowerCase();
+    if (name.endsWith(".json") || name.endsWith(".tsv")) {
+      manualFormat.current = false;
+      setFormat(name.endsWith(".json") ? "json" : "\t");
+    } else if (!manualFormat.current || (name.endsWith(".csv") && format === "json")) {
+      manualFormat.current = false;
+      setFormat(",");
+    }
   }
 
   function readData() {
@@ -188,6 +194,7 @@ export default function ChartProjectDialog({ onBack, onClose, onOpened, initialI
       signal.throwIfAborted();
       setFile(undefined);
       setPaste("");
+      manualFormat.current = false;
       setRaw(data);
       setColumns(data.headings.map(name => ({ name, type: "string", unit: "", emptyIsNull: false })));
       setExcludedColumns(new Set());
@@ -469,11 +476,47 @@ export default function ChartProjectDialog({ onBack, onClose, onOpened, initialI
   const editing = !!editingBase.current;
   const canPreview = !!spec?.xField && (!!spec.yField || spec.aggregation === "countRows");
   const blocked = ["Saving the chart", "Saving the chart draft", "Discarding the chart draft", "Checking the chart project", "Applying chart changes", "Saving before closing"].includes(busy);
-  const heading = { choose: "Choose data", columns: "Confirm columns", mapping: "Map chart", review: "Review chart", workspace: candidate?.project.title ?? "Chart" }[stage];
+  const step = {
+    choose: null, columns: "Chart columns", mapping: "Map fields",
+    review: "Review chart", workspace: candidate?.project.title || "Chart",
+  }[stage];
   const changeColumn = (index: number, change: Partial<ColumnConfirmation>) => setColumns(previous =>
     previous.map((column, position) => position === index ? { ...column, ...change } : column));
-  return <Modal title={fromProjects ? "Chart projects" : "Chart values"} wide busy={blocked} onClose={closeChart}>
-    <h3 tabIndex={-1} ref={stepHeading}>{heading}</h3>
+  const closeToLimit = datasetBytes !== undefined && (datasetBytes >= chartDataLimits.datasetBytes * .9
+    || (candidate?.projectBytes ?? 0) >= MAX_PROJECT_FILE_BYTES * .9);
+  const feedback = <>
+    {busy && <p role="status">{busy}…</p>}
+    {status && <p role="status">{status}</p>}
+    {error && <p role="alert">{error}</p>}
+    {retry && <button className="button secondary" onClick={() => void perform(retry, true)}>Retry with more time</button>}
+  </>;
+  const actions = stage === "choose" ? (
+    <div className="review-actions">
+      <button className="button quiet" type="button" disabled={!!busy} onClick={onBack}>Back</button>
+      <button className="button primary" type="submit" form={mappingId} disabled={(!file && !paste.trim()) || !!busy}>Read data</button>
+    </div>
+  ) : stage === "columns" && raw ? (
+    <div className="review-actions">
+      <button className="button quiet" type="button" disabled={!!busy} onClick={() => { setStage("choose"); setRaw(undefined); resetNotice(); }}>Choose another file</button>
+      <button className="button primary" type="submit" form={mappingId} disabled={!!busy || excludedColumns.size === columns.length}>Confirm columns</button>
+    </div>
+  ) : stage === "mapping" && (!compactMapping || mappingView === "mapping") ? (
+    <div className="review-actions">
+      {editing ? <button className="button quiet" type="button" disabled={!!busy} onClick={returnToSaved}>Cancel chart changes</button> : <>
+        <button className="button quiet" type="button" disabled={!!busy} onClick={() => { setStage("choose"); resetNotice(); }}>Choose different data</button>
+        <button className="button secondary" type="button" disabled={!!busy} onClick={saveDraft}>Save data draft</button>
+      </>}
+      <button className="button primary" type="submit" form={mappingId} disabled={!!busy || !canPreview}>Review chart</button>
+    </div>
+  ) : stage === "review" && candidate ? (
+    <div className="review-actions">
+      <button className="button quiet" disabled={!!busy} onClick={() => { setStage("mapping"); resetNotice(); }}>Back to mapping</button>
+      <button className="button primary" disabled={!!busy} onClick={editing ? applyEdit : create}>{editing ? "Apply chart changes" : "Create chart project"}</button>
+    </div>
+  ) : null;
+
+  return <Modal title={fromProjects ? "Chart projects" : "Chart values"} step={step} wide busy={blocked} onClose={closeChart}
+    footer={actions && <>{feedback}{actions}</>}>
     {stage === "choose" && <>
       {drafts.length > 0 && <ul className="project-list">
         {drafts.map(draft => <li className="project-row" key={draft.id}>
@@ -486,20 +529,30 @@ export default function ChartProjectDialog({ onBack, onClose, onOpened, initialI
           <button className="project-open" disabled={!!busy} onClick={() => openSaved(project.id)}><strong>{project.title}</strong></button>
         </li>)}
       </ul>}
-      <form className="heading-form" onSubmit={event => { event.preventDefault(); readData(); }}>
-        <label>Paste chart data<textarea rows={4} value={paste} disabled={!!busy} onChange={event => { setPaste(event.target.value); setFile(undefined); }} /></label>
-        <label>Chart data file<input type="file" accept=".csv,.txt,.tsv,.json,text/plain,text/csv,application/json" disabled={!!busy} onChange={chooseFile} /></label>
-        <label>Data format<select value={format} disabled={!!busy} onChange={event => { setFormat(event.target.value as ChartInputFormat); resetNotice(); }}>
-          <option value=",">Comma-separated</option><option value="\t">Tab-separated</option><option value=";">Semicolon-separated</option><option value="json">JSON records</option>
+      <form id={mappingId} className="heading-form chart-input" onSubmit={event => { event.preventDefault(); readData(); }}>
+        <label>Paste chart data<textarea rows={4} value={paste} disabled={!!busy} onChange={event => {
+          const text = event.target.value;
+          setPaste(text);
+          setFile(undefined);
+          if (dataFile.current) dataFile.current.value = "";
+          if (!manualFormat.current) {
+            const records = /^\s*\[\s*(?:\{|\])/.test(text.slice(0, 256));
+            setFormat(records ? "json" : suggestDelimiter(text) ?? ",");
+          }
+          resetNotice();
+        }} /></label>
+        <label>Chart data file<input ref={dataFile} type="file" accept=".csv,.txt,.tsv,.json,text/plain,text/csv,application/json" disabled={!!busy} onChange={chooseFile} /></label>
+        <label>Data format<select value={format} disabled={!!busy} onChange={event => {
+          manualFormat.current = true;
+          setFormat(event.target.value as ChartInputFormat);
+          resetNotice();
+        }}>
+          <option value=",">Comma-separated</option><option value={"\t"}>Tab-separated</option><option value=";">Semicolon-separated</option><option value="json">JSON records</option>
         </select></label>
-        <div className="dialog-actions">
-          <button className="button quiet" type="button" disabled={!!busy} onClick={onBack}>Back</button>
-          <button className="button primary" disabled={(!file && !paste.trim()) || !!busy}>Read data</button>
-        </div>
       </form>
       <label className="chart-import">Import a Meridian chart project<input type="file" accept=".json,application/json" disabled={!!busy} onChange={importSaved} /></label>
     </>}
-    {stage === "columns" && raw && <form className="heading-form" onSubmit={event => { event.preventDefault(); confirmColumns(); }}>
+    {stage === "columns" && raw && <form id={mappingId} className="heading-form" onSubmit={event => { event.preventDefault(); confirmColumns(); }}>
       <p>{raw.rows.length.toLocaleString()} rows · {columns.length - excludedColumns.size} of {columns.length} columns kept</p>
       <div className="chart-columns">
         {columns.map((column, index) => <fieldset key={index} disabled={!!busy}>
@@ -547,12 +600,8 @@ export default function ChartProjectDialog({ onBack, onClose, onOpened, initialI
         </fieldset>)}
       </div>
       <p className="muted-note">Meridian keeps the confirmed typed data. It discards the input file bytes.</p>
-      <div className="dialog-actions">
-        <button className="button quiet" type="button" disabled={!!busy} onClick={() => { setStage("choose"); setRaw(undefined); resetNotice(); }}>Choose another file</button>
-        <button className="button primary" disabled={!!busy || excludedColumns.size === columns.length}>Confirm columns</button>
-      </div>
     </form>}
-    {stage === "mapping" && dataset && spec && <div className="chart-mapping-workspace">
+    {stage === "mapping" && dataset && spec && <div className="chart-mapping-workspace" data-preview={!!mappingPreview}>
       {compactMapping && <div className="chart-mapping-tabs" role="tablist" aria-label="Chart mapping views" onKeyDown={event => {
         const view = event.key === "Home" ? "mapping" : event.key === "End" ? "preview"
           : ["ArrowLeft", "ArrowRight"].includes(event.key) ? (mappingView === "mapping" ? "preview" : "mapping") : null;
@@ -569,109 +618,109 @@ export default function ChartProjectDialog({ onBack, onClose, onOpened, initialI
       <div className="chart-mapping-form" id={`${mappingId}-panel-mapping`}
         role={compactMapping ? "tabpanel" : undefined} aria-labelledby={compactMapping ? `${mappingId}-tab-mapping` : undefined}
         hidden={compactMapping && mappingView !== "mapping"}>
-      <form className="heading-form" onSubmit={event => { event.preventDefault(); review(); }}>
-      <fieldset className="chart-mapping-controls" disabled={!!busy}>
-      <ConversionSummary dataset={dataset} counts={conversions} />
-      {!conversions && !editing && columns.some(column => column.invalidToNull) && <p>
-        The restored draft uses the reviewed missing-value rules. Original conversion counts are available during file import.
-      </p>}
-      <div className="chart-map">
-        <label>Title<input maxLength={120} value={title} onChange={event => setTitle(event.target.value)} /></label>
-        <label>Subtitle<input maxLength={240} value={subtitle} onChange={event => setSubtitle(event.target.value)} /></label>
-        <label>Chart type<select value={spec.mark} onChange={event => setSpec({ ...mapping(dataset, event.target.value as Mark), filters: spec.filters })}>
-          <option value="bar">Bar</option><option value="line">Line</option><option value="scatter">Scatter</option>
-        </select></label>
-        <label>X field<select value={spec.xField} onChange={event => setSpec({ ...spec, xField: event.target.value,
-          xDomain: null, unitScale: { ...spec.unitScale, x: null } })}>
-          <option value="">Choose a field</option>{xFields(dataset, spec.mark).map(field => <option key={field.id} value={field.id}>{field.name}</option>)}
-        </select></label>
-        <label>Y field<select disabled={spec.aggregation === "countRows"} value={spec.yField ?? ""} onChange={event => setSpec({ ...spec, yField: event.target.value || null })}>
-          <option value="">Choose a numeric field</option>{dataset.fields.filter(field => field.type === "number").map(field => <option key={field.id} value={field.id}>{field.name}</option>)}
-        </select></label>
-        <label>Series field<select value={spec.seriesField ?? ""} onChange={event => setSpec({ ...spec, seriesField: event.target.value || null })}>
-          <option value="">One series</option>{dataset.fields.filter(category).map(field => <option key={field.id} value={field.id}>{field.name}</option>)}
-        </select></label>
-        {spec.mark !== "scatter" && <label>Aggregation<select value={spec.aggregation} onChange={event => {
-          const aggregation = event.target.value as ChartSpec["aggregation"];
-          const counting = aggregation === "countRows" || aggregation === "countValues";
-          setSpec({ ...spec, aggregation, unitScale: counting ? { ...spec.unitScale, y: null } : spec.unitScale,
-            duplicateX: aggregation !== "none" ? "aggregate" : spec.mark === "bar" ? "keep-separate" : "reject",
-            yField: aggregation === "countRows" ? null : spec.yField ?? dataset.fields.find(field => field.type === "number")?.id ?? null });
-        }}>
-          <option value="none">None</option><option value="sum">Sum</option><option value="mean">Mean</option>
-          <option value="min">Minimum</option><option value="max">Maximum</option><option value="countRows">Count rows</option><option value="countValues">Count present values</option>
-        </select></label>}
-        <label>Chart theme<select value={frame.theme} onChange={event => setFrame({ ...frame, theme: event.target.value as ChartProject["frame"]["theme"] })}>
-          {(["porcelain", "obsidian", "blueprint", "ember", "dusk", "moss"] as const).map(theme =>
-            <option key={theme} value={theme}>{theme[0].toUpperCase() + theme.slice(1)}</option>)}
-        </select></label>
-        <label>Frame ratio<select value={frame.frame} onChange={event => setFrame({ ...frame, frame: event.target.value as ChartProject["frame"]["frame"] })}>
-          <option value="auto">Automatic</option><option value="16:9">16:9</option><option value="4:3">4:3</option><option value="1:1">Square</option>
-        </select></label>
-        <label>Frame padding<input type="number" min={0} max={240} value={Number.isFinite(frame.padding) ? frame.padding : ""}
-          onChange={event => setFrame({ ...frame, padding: event.target.valueAsNumber })} /></label>
-      </div>
-      <label className="check-label"><input type="checkbox" checked={frame.showTitle} onChange={event => setFrame({ ...frame, showTitle: event.target.checked })} />Show the title and subtitle</label>
-      <label className="check-label"><input type="checkbox" checked={frame.showBrand} onChange={event => setFrame({ ...frame, showBrand: event.target.checked })} />Show the Meridian signature</label>
-      {spec.mark !== "bar" && spec.xField && <>
-        <label className="check-label"><input type="checkbox" checked={spec.xDomain !== null} onChange={event =>
-          setSpec({ ...spec, xDomain: event.target.checked ? ["", ""] : null })} />Set a custom X range</label>
-        {spec.xDomain && <div className="chart-map">
-          {["X minimum", "X maximum"].map((label, index) => <label key={label}>{label}
-            <input value={spec.xDomain?.[index] ?? ""} maxLength={64} onChange={event => {
-              const limits = [...spec.xDomain!];
-              limits[index] = event.target.value;
-              setSpec({ ...spec, xDomain: limits });
-            }} />
-          </label>)}
-        </div>}
-        {dataset.fields.some(field => field.id === spec.xField && field.type === "number") &&
-          <ChartAxisScale axis="X" scale={spec.unitScale.x} onChange={x => setSpec({ ...spec, unitScale: { ...spec.unitScale, x } })} />}
-      </>}
-      {spec.yField && spec.aggregation !== "countRows" && spec.aggregation !== "countValues" &&
-        <ChartAxisScale axis="Y" scale={spec.unitScale.y} onChange={y => setSpec({ ...spec, unitScale: { ...spec.unitScale, y } })} />}
-      {(spec.unitScale.x || spec.unitScale.y) && <p className="muted-note">Custom limits use the displayed units.</p>}
-      <label className="check-label"><input type="checkbox" checked={spec.yDomain !== null} onChange={event => {
-        setAcceptTruncatedAxis(false);
-        setSpec({ ...spec, yDomain: event.target.checked ? ["", ""] : null });
-      }} />Set a custom Y range</label>
-      {spec.yDomain && <>
-        <div className="chart-map">
-          {["Y minimum", "Y maximum"].map((label, index) => <label key={label}>{label}
-            <input value={spec.yDomain?.[index] ?? ""} inputMode="decimal" maxLength={64} onChange={event => {
-              const limits = [...spec.yDomain!];
-              limits[index] = event.target.value;
+        <form id={mappingId} className="heading-form" onSubmit={event => { event.preventDefault(); review(); }}>
+          <fieldset className="chart-mapping-controls" disabled={!!busy}>
+            <ConversionSummary dataset={dataset} counts={conversions} />
+            {!conversions && !editing && columns.some(column => column.invalidToNull) && <p>
+              The restored draft uses the reviewed missing-value rules. Original conversion counts are available during file import.
+            </p>}
+            <div className="chart-map">
+              <label>Title<input maxLength={120} value={title} onChange={event => setTitle(event.target.value)} /></label>
+              <label>Subtitle<input maxLength={240} value={subtitle} onChange={event => setSubtitle(event.target.value)} /></label>
+              <label>Chart type<select value={spec.mark} onChange={event => setSpec({ ...mapping(dataset, event.target.value as Mark), filters: spec.filters })}>
+                <option value="bar">Bar</option><option value="line">Line</option><option value="scatter">Scatter</option>
+              </select></label>
+              <label>X field<select value={spec.xField} onChange={event => setSpec({ ...spec, xField: event.target.value,
+                xDomain: null, unitScale: { ...spec.unitScale, x: null } })}>
+                <option value="">Choose a field</option>{xFields(dataset, spec.mark).map(field => <option key={field.id} value={field.id}>{field.name}</option>)}
+              </select></label>
+              <label>Y field<select disabled={spec.aggregation === "countRows"} value={spec.yField ?? ""} onChange={event => setSpec({ ...spec, yField: event.target.value || null })}>
+                <option value="">Choose a numeric field</option>{dataset.fields.filter(field => field.type === "number").map(field => <option key={field.id} value={field.id}>{field.name}</option>)}
+              </select></label>
+              <label>Series field<select value={spec.seriesField ?? ""} onChange={event => setSpec({ ...spec, seriesField: event.target.value || null })}>
+                <option value="">One series</option>{dataset.fields.filter(category).map(field => <option key={field.id} value={field.id}>{field.name}</option>)}
+              </select></label>
+              {spec.mark !== "scatter" && <label>Aggregation<select value={spec.aggregation} onChange={event => {
+                const aggregation = event.target.value as ChartSpec["aggregation"];
+                const counting = aggregation === "countRows" || aggregation === "countValues";
+                setSpec({ ...spec, aggregation, unitScale: counting ? { ...spec.unitScale, y: null } : spec.unitScale,
+                  duplicateX: aggregation !== "none" ? "aggregate" : spec.mark === "bar" ? "keep-separate" : "reject",
+                  yField: aggregation === "countRows" ? null : spec.yField ?? dataset.fields.find(field => field.type === "number")?.id ?? null });
+              }}>
+                <option value="none">None</option><option value="sum">Sum</option><option value="mean">Mean</option>
+                <option value="min">Minimum</option><option value="max">Maximum</option><option value="countRows">Count rows</option><option value="countValues">Count present values</option>
+              </select></label>}
+            </div>
+            <details className="chart-frame">
+              <summary>Theme and frame</summary>
+              <div className="chart-map">
+              <label>Chart theme<select value={frame.theme} onChange={event => setFrame({ ...frame, theme: event.target.value as ChartProject["frame"]["theme"] })}>
+                {(["porcelain", "obsidian", "blueprint", "ember", "dusk", "moss"] as const).map(theme =>
+                  <option key={theme} value={theme}>{theme[0].toUpperCase() + theme.slice(1)}</option>)}
+              </select></label>
+              <label>Frame ratio<select value={frame.frame} onChange={event => setFrame({ ...frame, frame: event.target.value as ChartProject["frame"]["frame"] })}>
+                <option value="auto">Automatic</option><option value="16:9">16:9</option><option value="4:3">4:3</option><option value="1:1">Square</option>
+              </select></label>
+              <label>Frame padding<input type="number" min={0} max={240} value={Number.isFinite(frame.padding) ? frame.padding : ""}
+                onChange={event => setFrame({ ...frame, padding: event.target.valueAsNumber })} /></label>
+            </div>
+            <label className="check-label"><input type="checkbox" checked={frame.showTitle} onChange={event => setFrame({ ...frame, showTitle: event.target.checked })} />Show the title and subtitle</label>
+            <label className="check-label"><input type="checkbox" checked={frame.showBrand} onChange={event => setFrame({ ...frame, showBrand: event.target.checked })} />Show the Meridian signature</label>
+            </details>
+            {spec.mark !== "bar" && spec.xField && <>
+              <label className="check-label"><input type="checkbox" checked={spec.xDomain !== null} onChange={event =>
+                setSpec({ ...spec, xDomain: event.target.checked ? ["", ""] : null })} />Set a custom X range</label>
+              {spec.xDomain && <div className="chart-map">
+                {["X minimum", "X maximum"].map((label, index) => <label key={label}>{label}
+                  <input value={spec.xDomain?.[index] ?? ""} maxLength={64} onChange={event => {
+                    const limits = [...spec.xDomain!];
+                    limits[index] = event.target.value;
+                    setSpec({ ...spec, xDomain: limits });
+                  }} />
+                </label>)}
+              </div>}
+              {dataset.fields.some(field => field.id === spec.xField && field.type === "number") &&
+                <ChartAxisScale axis="X" scale={spec.unitScale.x} onChange={x => setSpec({ ...spec, unitScale: { ...spec.unitScale, x } })} />}
+            </>}
+            {spec.yField && spec.aggregation !== "countRows" && spec.aggregation !== "countValues" &&
+              <ChartAxisScale axis="Y" scale={spec.unitScale.y} onChange={y => setSpec({ ...spec, unitScale: { ...spec.unitScale, y } })} />}
+            {(spec.unitScale.x || spec.unitScale.y) && <p className="muted-note">Custom limits use the displayed units.</p>}
+            <label className="check-label"><input type="checkbox" checked={spec.yDomain !== null} onChange={event => {
               setAcceptTruncatedAxis(false);
-              setSpec({ ...spec, yDomain: limits });
-            }} />
-          </label>)}
-        </div>
-        {spec.mark === "bar" && <label className="check-label"><input type="checkbox" checked={acceptTruncatedAxis}
-          onChange={event => setAcceptTruncatedAxis(event.target.checked)} />Accept a truncated axis if the range excludes zero</label>}
-      </>}
-      <ChartFilterEditor dataset={dataset} filters={spec.filters} disabled={!!busy}
-        onChange={filters => setSpec({ ...spec, filters })} />
-      <div className="dialog-actions">
-        {editing ? <button className="button quiet" type="button" disabled={!!busy} onClick={returnToSaved}>Cancel chart changes</button> : <>
-          <button className="button quiet" type="button" disabled={!!busy} onClick={() => { setStage("choose"); resetNotice(); }}>Choose different data</button>
-          <button className="button secondary" type="button" disabled={!!busy} onClick={saveDraft}>Save data draft</button>
-        </>}
-        <button className="button primary" disabled={!canPreview}>Review chart</button>
-      </div>
-      </fieldset>
-      </form>
+              setSpec({ ...spec, yDomain: event.target.checked ? ["", ""] : null });
+            }} />Set a custom Y range</label>
+            {spec.yDomain && <>
+              <div className="chart-map">
+                {["Y minimum", "Y maximum"].map((label, index) => <label key={label}>{label}
+                  <input value={spec.yDomain?.[index] ?? ""} inputMode="decimal" maxLength={64} onChange={event => {
+                    const limits = [...spec.yDomain!];
+                    limits[index] = event.target.value;
+                    setAcceptTruncatedAxis(false);
+                    setSpec({ ...spec, yDomain: limits });
+                  }} />
+                </label>)}
+              </div>
+              {spec.mark === "bar" && <label className="check-label"><input type="checkbox" checked={acceptTruncatedAxis}
+                onChange={event => setAcceptTruncatedAxis(event.target.checked)} />Accept a truncated axis if the range excludes zero</label>}
+            </>}
+            <ChartFilterEditor dataset={dataset} filters={spec.filters} disabled={!!busy}
+              onChange={filters => setSpec({ ...spec, filters })} />
+          </fieldset>
+        </form>
       </div>
       <section className="chart-mapping-preview" id={`${mappingId}-panel-preview`}
         role={compactMapping ? "tabpanel" : undefined} aria-labelledby={compactMapping ? `${mappingId}-tab-preview` : undefined}
         hidden={compactMapping && mappingView !== "preview"} aria-label={compactMapping ? undefined : "Chart preview"}
         aria-busy={busy === "Checking the chart preview"}>
-        <h4>Chart preview</h4>
+        {!compactMapping && mappingPreview && <h4>Chart preview</h4>}
         {currentPreview ? <><ChartFigure project={currentPreview.project} values={currentPreview.projection} />
           <p>{describeChart(currentPreview.project, currentPreview.projection).description}</p></>
-          : <p className="muted-note">{mappingPreview ? "The mapping changed. Update the preview to see the current chart." : "Check the current mapping to draw a preview."}</p>}
+          : mappingPreview && <p role="status" className="muted-note">The mapping changed.</p>}
         <div className="dialog-actions">
-          <button type="button" className="button secondary" disabled={!!busy || !canPreview}
-            onClick={() => review(true)}>Update preview</button>
+          {!currentPreview && <button type="button" className="button secondary" disabled={!!busy || !canPreview}
+            onClick={() => review(true)}>{mappingPreview ? "Update preview" : "Show preview"}</button>}
+          {!compactMapping && mappingPreview && <button type="button" className="button quiet" disabled={!!busy}
+            onClick={() => setMappingPreview(undefined)}>Hide preview</button>}
           {compactMapping && currentPreview && <button type="button" className="button primary" disabled={!!busy}
             onClick={() => review()}>Review chart</button>}
         </div>
@@ -679,25 +728,23 @@ export default function ChartProjectDialog({ onBack, onClose, onOpened, initialI
     </div>}
     {(stage === "review" || stage === "workspace") && candidate && <>
       <ConversionSummary dataset={candidate.project.dataset} counts={conversions} />
-      {datasetBytes !== undefined && <section aria-label="Chart storage">
-        <h3>Chart storage</h3>
-        <p>Typed dataset {byteCount.format(datasetBytes)} of {byteCount.format(chartDataLimits.datasetBytes)} bytes.</p>
-        <p>Complete project {byteCount.format(candidate.projectBytes)} of {byteCount.format(MAX_PROJECT_FILE_BYTES)} bytes.</p>
-        <p>The project keeps the typed dataset, including rows excluded by the current chart mapping.</p>
-      </section>}
       <ChartFigure project={candidate.project} values={candidate.projection} svgRef={svg} />
       <p>{describeChart(candidate.project, candidate.projection).description}</p>
-      <ChartDataTable dataset={candidate.project.dataset} values={candidate.projection} />
-      {stage === "review" ? <div className="dialog-actions">
-        <button className="button quiet" disabled={!!busy} onClick={() => { setStage("mapping"); resetNotice(); }}>Back to mapping</button>
-        <button className="button primary" disabled={!!busy} onClick={editing ? applyEdit : create}>{editing ? "Apply chart changes" : "Create chart project"}</button>
-      </div> : <>
-        <p role="status">{saveState?.phase === "saved" ? "Chart saved in this browser."
+      {datasetBytes !== undefined && <section className="chart-storage" aria-label="Chart storage">
+        <p>The project saves all rows in the selected columns, even those hidden by filters.</p>
+        <details open={closeToLimit}>
+          <summary>Storage details</summary>
+          <p>Chart data {byteCount.format(datasetBytes)} of {byteCount.format(chartDataLimits.datasetBytes)} bytes.</p>
+          <p>Complete project {byteCount.format(candidate.projectBytes)} of {byteCount.format(MAX_PROJECT_FILE_BYTES)} bytes.</p>
+        </details>
+      </section>}
+      {stage === "workspace" && <>
+        <div className="chart-tools">
+          <p role="status" className={saveState?.phase === "saved" ? "muted-note" : ""}>{saveState?.phase === "saved" ? "Chart saved in this browser."
           : saveState?.phase === "error" || saveState?.phase === "conflict" ? saveState.message : "Saving chart changes…"}</p>
-        <div className="dialog-actions">
-          <button type="button" className="button secondary" disabled={!!busy} onClick={editSaved}>Edit chart mapping and frame</button>
-          <button type="button" className="button quiet" disabled={!!busy || !chartSession.current?.editor.canUndo()} onClick={() => changeHistory("undo")}>Undo</button>
-          <button type="button" className="button quiet" disabled={!!busy || !chartSession.current?.editor.canRedo()} onClick={() => changeHistory("redo")}>Redo</button>
+          <button type="button" className="button secondary" disabled={!!busy} onClick={editSaved} aria-label="Edit chart mapping and frame">Edit chart</button>
+          <button type="button" className="button quiet" disabled={!!busy || !chartSession.current?.editor.canUndo()} onClick={() => changeHistory("undo")} aria-label="Undo" title="Undo"><Undo2 size={16} /></button>
+          <button type="button" className="button quiet" disabled={!!busy || !chartSession.current?.editor.canRedo()} onClick={() => changeHistory("redo")} aria-label="Redo" title="Redo"><Redo2 size={16} /></button>
         </div>
         {(saveState?.phase === "error" || saveState?.phase === "conflict") && <div className="dialog-actions">
           {saveState.phase === "error" && <button className="button secondary" disabled={!!busy} onClick={() => {
@@ -706,18 +753,17 @@ export default function ChartProjectDialog({ onBack, onClose, onOpened, initialI
           {saveState.phase === "conflict" && <button className="button secondary" disabled={!!busy} onClick={saveSeparateChart}>Save as a separate chart</button>}
           <button className="button quiet" disabled={!!busy} onClick={onClose}>Close chart with unsaved changes</button>
         </div>}
-        <div className="dialog-actions">
-          <button className="button quiet" onClick={() => download("json")}>Download chart project</button>
-          <button className="button quiet" onClick={() => download("svg")}>Download SVG</button>
-          <button className="button quiet" disabled={!!busy} onClick={() => download("pdf")}>Download PDF</button>
-          <button className="button quiet" disabled={!!busy} onClick={() => download("pptx")}>Download PowerPoint</button>
-          <button className="button primary" onClick={() => download("html")}>Download accessible HTML</button>
+        <div className="chart-downloads" role="group" aria-label="Download chart">
+          <span><Download size={16} />Download</span>
+          <button className="button quiet" aria-label="Download chart project" onClick={() => download("json")}>Project</button>
+          <button className="button quiet" aria-label="Download SVG" onClick={() => download("svg")}>SVG</button>
+          <button className="button quiet" aria-label="Download PDF" disabled={!!busy} onClick={() => download("pdf")}>PDF</button>
+          <button className="button quiet" aria-label="Download PowerPoint" disabled={!!busy} onClick={() => download("pptx")}>PowerPoint</button>
+          <button className="button quiet" aria-label="Download accessible HTML" onClick={() => download("html")}>Accessible HTML</button>
         </div>
       </>}
+      <ChartDataTable dataset={candidate.project.dataset} values={candidate.projection} />
     </>}
-    {busy && <p role="status">{busy}…</p>}
-    {status && <p role="status">{status}</p>}
-    {error && <p role="alert">{error}</p>}
-    {retry && <button className="button secondary" onClick={() => void perform(retry, true)}>Retry with more time</button>}
+    {!actions && feedback}
   </Modal>;
 }

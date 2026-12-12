@@ -84,9 +84,9 @@ test('keeps unmatched Unicode code units in the project download and refuses a l
   const live = page.getByRole('dialog', { name: title, exact: true });
   await expect(live.getByRole('img', { name: `Diagram preview for ${title}` })).toBeVisible();
   await live.getByRole('button', { name: 'Export diagram', exact: true }).click();
-  const choices = page.getByRole('dialog', { name: 'Take your diagram with you.' });
+  const choices = page.getByRole('dialog', { name: 'Export diagram' });
   await choices.getByRole('button', { name: /^Mermaid Plain/ }).click();
-  await expect(choices.getByRole('button', { name: 'Download MERMAID' })).toBeDisabled();
+  await expect(choices.getByRole('button', { name: 'Download Mermaid' })).toBeDisabled();
   await expect(choices.getByRole('status')).toContainText('Download the project to preserve it exactly.');
   await choices.getByRole('button', { name: /^Project Editable/ }).click();
   const exported = await download(page, choices.getByRole('button', { name: 'Download project', exact: true }));
@@ -151,6 +151,15 @@ test('reopens a chart with the maximum rows, cells and serialized typed dataset'
   const exported = await download(page, first.getByRole('button', { name: 'Download chart project' }));
   const saved = JSON.parse(exported.toString());
   expect(exported.equals(Buffer.from(JSON.stringify({ ...project, id: saved.id, revision: 0, updatedAt: saved.updatedAt })))).toBe(true);
+  await first.getByRole('button', { name: 'Edit chart mapping and frame' }).click();
+  const editedTitle = title + ' reviewed';
+  await first.getByLabel('Title', { exact: true }).fill(editedTitle);
+  await first.getByRole('button', { name: 'Review chart' }).click();
+  const storage = first.getByRole('region', { name: 'Chart storage' });
+  await expect(storage.locator('details')).toHaveJSProperty('open', true);
+  await expect(storage.getByText('Chart data 1,500,000 of 1,500,000 bytes.')).toBeVisible();
+  const expectedSize = jsonBytes({ ...saved, title: editedTitle, revision: saved.revision + 1 });
+  await expect(storage.getByText('Complete project ' + expectedSize.toLocaleString('en-US') + ' of 2,000,000 bytes.')).toBeVisible();
 
   const fresh = await browser.newContext({ baseURL: new URL(page.url()).origin, acceptDownloads: true });
   try {

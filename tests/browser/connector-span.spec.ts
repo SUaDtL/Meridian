@@ -25,7 +25,7 @@ for (const kind of ['scratch', 'guided'] as const) {
     await expect.poll(width).toBeGreaterThan(baseline + 30);
     const expanded = await width();
     await page.getByRole('button', {name:'Export',exact:true}).click();
-    const dialog = page.getByRole('dialog', { name: 'Take your diagram with you.' });
+    const dialog = page.getByRole('dialog', { name: 'Export diagram' });
     await dialog.getByRole('button', { name: /^Project Editable/ }).click();
     const [file] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', {name:'Download project',exact:true}).click()]);
     const bytes = await readFile((await file.path())!);

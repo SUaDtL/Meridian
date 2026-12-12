@@ -23,7 +23,7 @@ test('compares measured layouts, exports accepted geometry and undoes an exact d
         document.documentElement.dataset.layoutTestWorkerHeld = 'true';
         return;
       }
-      return post.call(this, message, options ?? []);
+      return Reflect.apply(post, this, [message, options ?? []]);
     };
   }, { key: STORAGE_KEY, project });
   await page.goto('/');
@@ -74,7 +74,7 @@ test('compares measured layouts, exports accepted geometry and undoes an exact d
   await expect(image).toBeVisible();
   const client = applied.identity.elements.find((item: { binding: { sourceId: string } }) => item.binding.sourceId === 'A').id;
   await live.getByRole('button', { name: 'Export diagram', exact: true }).click();
-  const exports = page.getByRole('dialog', { name: 'Take your diagram with you.' });
+  const exports = page.getByRole('dialog', { name: 'Export diagram' });
   await exports.getByRole('button', { name: /^SVG/ }).click();
   const [vector] = await Promise.all([page.waitForEvent('download'), exports.getByRole('button', { name: 'Download SVG', exact: true }).click()]);
   const vectorFile = await vector.path();

@@ -5,8 +5,8 @@ export default function ChartAxisScale({ axis, scale, onChange }: {
   scale: ChartScale | null;
   onChange: (scale: ChartScale | null) => void;
 }) {
-  return <fieldset className="guided-process-fieldset">
-    <legend>{axis} units</legend>
+  return <fieldset className="chart-scale">
+    <legend className="sr-only">{axis} units</legend>
     <label className="check-label">
       <input type="checkbox" checked={scale !== null}
         onChange={event => onChange(event.target.checked ? { power10: 0, unitLabel: "" } : null)} />

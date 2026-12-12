@@ -1,3 +1,4 @@
+import { renderedSourceLines } from './helpers';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createDocument, STORAGE_KEY } from '../../src/lib/storage';
@@ -39,7 +40,7 @@ test('keeps a mobile source draft and a pending save across the four workspace p
   const editor = page.getByRole('dialog', { name: 'Edit Mermaid source' });
   const input = editor.getByRole('textbox', { name: 'Mermaid source' });
   await input.fill(draft);
-  await editor.getByRole('button', { name: 'Close', exact: true }).click();
+  await editor.getByRole('button', { name: 'Close dialog', exact: true }).click();
   await expect(edit).toBeFocused();
   await button('Design').press('Enter');
   await expect(live.getByRole('button', { name: 'Check readability' })).toBeVisible();
@@ -49,7 +50,11 @@ test('keeps a mobile source draft and a pending save across the four workspace p
   await live.getByRole('button', { name: 'Check readability' }).click();
   const readability = page.getByRole('dialog', { name: 'Check readability' });
   await expect(readability.getByRole('combobox', { name: 'Viewing profile' })).toHaveValue('canvas');
-  await expect(readability.getByText(`${Math.floor(bounds.width)} × ${Math.floor(bounds.height)} CSS pixels · 0 pixels of padding · Project revision 0`)).toBeVisible();
+  const dimensions = readability.getByText(`${Math.floor(bounds.width)} × ${Math.floor(bounds.height)} CSS pixels`);
+  await expect(dimensions).toBeVisible();
+  await expect(readability.getByText('0 pixels of padding · Project revision 0')).toBeHidden();
+  await dimensions.click();
+  await expect(readability.getByText('0 pixels of padding · Project revision 0')).toBeVisible();
   await readability.getByRole('button', { name: 'Close dialog' }).click();
   await button('Story').press('Enter');
   await expect(live.getByRole('button', { name: 'Suggest scenes' })).toBeVisible();
@@ -61,8 +66,8 @@ test('keeps a mobile source draft and a pending save across the four workspace p
   await page.screenshot({ path: info.outputPath('v3-workspace-mobile.png') });
   await button('Build').press('Enter');
   await edit.click();
-  await expect.poll(() => input.locator('.cm-line').allTextContents()).toEqual(draft.split('\n'));
-  await editor.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect.poll(() => renderedSourceLines(input)).toEqual(draft.split('\n'));
+  await editor.getByRole('button', { name: 'Close dialog', exact: true }).click();
 
   const original = await download(page, live);
   await page.evaluate(id => {
@@ -101,8 +106,8 @@ test('keeps a mobile source draft and a pending save across the four workspace p
       await expect(pending.getByRole('button', { name: hidden, exact: true })).toHaveCount(0);
     }
     await pending.getByRole('button', { name: 'Edit Mermaid source', exact: true }).press('Enter');
-    await expect.poll(() => input.locator('.cm-line').allTextContents()).toEqual(draft.split('\n'));
-    await editor.getByRole('button', { name: 'Close', exact: true }).press('Enter');
+    await expect.poll(() => renderedSourceLines(input)).toEqual(draft.split('\n'));
+    await editor.getByRole('button', { name: 'Close dialog', exact: true }).press('Enter');
   } finally {
     await page.evaluate(() => window.dispatchEvent(new Event('finish-mobile-fixture-save')));
   }

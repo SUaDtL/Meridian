@@ -33,11 +33,11 @@ test('resumes schema facts without source bytes and creates exact local provenan
       })),
     },
   ]);
-  await dialog.getByRole('button', { name: 'Read schema facts' }).click();
+  await dialog.getByRole('button', { name: 'Review schemas' }).click();
   await expect(dialog.getByRole('alert')).toContainText('distinct virtual path');
   await dialog.getByLabel('Virtual path for file 1').fill('api/common.json');
   await dialog.getByLabel('Virtual path for file 2').fill('models/common.json');
-  await dialog.getByRole('button', { name: 'Read schema facts' }).click();
+  await dialog.getByRole('button', { name: 'Review schemas' }).click();
   await expect(dialog.getByText('3 ordinary references checked · 1 unresolved entry · 0 locations with composition or conditionals')).toBeVisible();
   await dialog.getByRole('checkbox', { name: 'api/common.json', exact: true }).check();
   await dialog.getByRole('checkbox', { name: 'pet', exact: true }).check();
@@ -110,7 +110,7 @@ test('explains an unsupported JSON Schema dialect and recovers with a dynamic re
   await page.getByRole('button', { name: 'Import JSON Schema' }).click();
   const dialog = page.getByRole('dialog', { name: 'JSON Schema relationships' });
   const file = dialog.getByLabel('JSON Schema files');
-  const read = dialog.getByRole('button', { name: 'Read schema facts' });
+  const read = dialog.getByRole('button', { name: 'Review schemas' });
   const fixture = (schema: object) => ({ name: 'dialect.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(schema)) });
   await file.setInputFiles(fixture({ $schema: 'http://json-schema.org/draft-07/schema#', type: 'object' }));
   await read.click();

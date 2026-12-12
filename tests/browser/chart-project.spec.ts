@@ -94,7 +94,9 @@ test('confirms typed file data, reviews an exact aggregate, saves, reopens, and 
   await expect(table.getByRole('columnheader', { name: 'Requests (requests)' })).toBeVisible();
   await expect(table.getByRole('rowheader', { name: 'North' })).toBeVisible();
   const storage = chart.getByRole('region', { name: 'Chart storage' });
-  const datasetSize = await storage.getByText(/^Typed dataset /).textContent();
+  await storage.getByText('Storage details').click();
+  await expect(storage.getByText(/^Chart data /)).toBeVisible();
+  const datasetSize = await storage.getByText(/^Chart data /).textContent();
   const projectSize = await storage.getByText(/^Complete project /).textContent();
   await expect(table.getByRole('row', { name: 'North 0.3 2 2 Included' })).toBeVisible();
   await expect(table.getByRole('row', { name: 'South Missing 1 0 Missing Y' })).toBeVisible();
@@ -102,11 +104,17 @@ test('confirms typed file data, reviews an exact aggregate, saves, reopens, and 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(chart.getByRole('img', { name: 'Requests by team' })).toBeVisible();
   await page.screenshot({ path: info.outputPath('chart-review-mobile.png') });
+  const heading = table.getByRole('columnheader', { name: 'Requests (requests)' });
+  expect(await heading.evaluate(cell => {
+    const text = document.createRange();
+    text.selectNodeContents(cell);
+    return text.getClientRects().length;
+  }), 'The column name and unit each fit on one line').toBeLessThanOrEqual(2);
   await chart.getByRole('button', { name: 'Create chart project' }).click();
   await expect(chart.getByText('Chart saved in this browser.')).toBeVisible();
   const initialText = await download(page, chart.getByRole('button', { name: 'Download chart project' }));
   const initial = JSON.parse(initialText);
-  expect(datasetSize).toMatch(`Typed dataset ${Buffer.byteLength(JSON.stringify(initial.dataset))} of`);
+  expect(datasetSize).toMatch(`Chart data ${Buffer.byteLength(JSON.stringify(initial.dataset))} of`);
   expect(projectSize).toMatch(`Complete project ${Buffer.byteLength(initialText).toLocaleString('en-US')} of`);
   expect(Buffer.byteLength(initialText)).toBeGreaterThan(initialText.length);
   expect(initial).toMatchObject({
@@ -162,7 +170,10 @@ test.describe(() => {
     await title.fill('Requests by team');
     await chart.getByLabel('Aggregation').selectOption('sum');
     const preview = chart.getByRole('region', { name: 'Chart preview' });
-    await preview.getByRole('button', { name: 'Update preview' }).click();
+    await preview.getByRole('button', { name: 'Show preview' }).click();
+    await preview.getByRole('button', { name: 'Hide preview' }).click();
+    await expect(preview.getByRole('img')).toHaveCount(0);
+    await preview.getByRole('button', { name: 'Show preview' }).click();
     const original = preview.getByRole('img', { name: 'Requests by team' });
     await expect(original).toHaveAccessibleDescription(/Requests \(requests\) by Team.*Aggregation is sum/);
     const [formPosition, previewPosition] = await Promise.all([title.boundingBox(), preview.boundingBox()]);
@@ -220,6 +231,7 @@ test('reviews a clipped chart range, applies a frame change, and restores exact 
   await expect(otherChart.getByText('Chart saved in this browser.')).toBeVisible();
   await chart.getByRole('button', { name: 'Edit chart mapping and frame' }).click();
   await chart.getByLabel('Title', { exact: true }).fill('Requests in a reviewed range');
+  await chart.getByText('Theme and frame', { exact: true }).click();
   await chart.getByLabel('Frame ratio').selectOption('4:3');
   await chart.getByLabel('Show the Meridian signature').uncheck();
   await chart.getByLabel('Set a custom Y range').check();
@@ -339,8 +351,22 @@ test('finds an aggregate with its axes and units in studio and offline HTML', as
     await expect(row.getByRole('cell', { name: '20', exact: true })).toBeVisible();
   }
   await verifyAggregate(table);
+  async function checkColumnLabels() {
+    const columns = controls.getByRole('group', { name: 'Displayed values columns' });
+    const misplaced: string[] = [];
+    for (const name of ['Sample', 'Count (events)', 'Rows', 'Present values', 'Status']) {
+      const box = await columns.getByRole('checkbox', { name, exact: true }).boundingBox();
+      const text = await columns.getByText(name, { exact: true }).boundingBox();
+      if (!box || !text) throw new Error(`Missing column choice: ${name}`);
+      const center = box.y + box.height / 2;
+      if (box.x + box.width > text.x || center < text.y || center > text.y + text.height) misplaced.push(name);
+    }
+    expect(misplaced, 'Each checkbox sits beside its own column name').toEqual([]);
+  }
+  await checkColumnLabels();
   await page.screenshot({ path: info.outputPath('chart-table-desktop.png') });
   await page.setViewportSize({ width: 390, height: 844 });
+  await checkColumnLabels();
   await page.screenshot({ path: info.outputPath('chart-table-mobile.png') });
 
   const html = await download(page, chart.getByRole('button', { name: 'Download accessible HTML' }));

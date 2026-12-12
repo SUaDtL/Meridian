@@ -184,41 +184,24 @@ export default function V3ProjectOutline({ items, selected, restoredView, onSele
           <button type="button" className="button secondary" aria-pressed={!relationships} onClick={() => setTab(false)}>Nodes and groups</button>
           <button type="button" className="button secondary" aria-pressed={relationships} onClick={() => setTab(true)}>Relationships</button>
         </div>
-        <p role="status">{selected.size} selected · {hidden} hidden</p>
+
         {frameError && <p role="alert">{frameError}</p>}
         {refusedCount !== undefined && <p role="alert">That action would select {refusedCount} elements. The limit is {interactiveSelectionLimit}. {selected.size} are selected.</p>}
         <div className="recovery-actions" role="group" aria-label="Outline selection">
           <button type="button" className="button secondary" aria-pressed={checkboxSelection}
             onClick={() => setCheckboxSelection(current => !current)}>Select multiple</button>
-          {onConnect && <button type="button" className="button secondary" onClick={onConnect}>Connect from selected node</button>}
-          {onGroup && selectedNodes && <button type="button" className="button secondary" onClick={() => onGroup(hidden)}>Group selected nodes</button>}
-          <button type="button" className="button quiet" disabled={!visible.length}
-            onClick={() => updateSelection(new Set([...selected, ...visible.map(row => row.item.id)]))}>Select visible results</button>
-          <button type="button" className="button quiet" disabled={!items.length}
-            onClick={() => updateSelection(new Set(items.map(item => item.id)))}>Select all diagram elements</button>
-          <button type="button" className="button quiet" disabled={!selected.size} onClick={() => updateSelection(new Set())}>Clear selection</button>
-          <button type="button" className="button secondary" disabled={!selected.size}
-            onClick={() => setFrameError(onFrame([...selected], true))}>Frame selected elements</button>
-          <button type="button" className="button secondary" disabled={!selected.size} onClick={() => onBulkText(hidden)}>Change selected text color</button>
-          {onDesign && <button type="button" className="button secondary" disabled={!selected.size}
-            onClick={() => onDesign(hidden)}>Explore designs for selection</button>}
-          {onResetDesign && <button type="button" className="button secondary" onClick={() => onResetDesign(hidden)}>Reset selected styles</button>}
-          {onStory && canCreateScene && <button type="button" className="button secondary" onClick={() => onStory(hidden)}>Create scene from selection</button>}
-          <button type="button" className="button secondary" disabled={!canSaveComponent || !!componentIssue}
-            aria-describedby={componentIssue && canSaveComponent ? `${id}-component-issue` : undefined}
-            title={canSaveComponent ? undefined : "Select one to 100 nodes or groups"}
-            onClick={() => onSaveComponent(hidden)}>Save as component</button>
-          {onDeleteConnections && relationships && <button type="button" className="button secondary" disabled={!canDeleteConnections}
-            onClick={() => onDeleteConnections(hidden)}>Delete selected connections</button>}
+          <button type="button" className="button quiet" aria-label="Select visible results" disabled={!visible.length}
+            onClick={() => updateSelection(new Set([...selected, ...visible.map(row => row.item.id)]))}>Select visible</button>
+          <button type="button" className="button quiet" aria-label="Select all diagram elements" title="Select all diagram elements" disabled={!items.length}
+            onClick={() => updateSelection(new Set(items.map(item => item.id)))}>Select all</button>
+          {!!selected.size && <button type="button" className="button quiet" onClick={() => {
+            updateSelection(new Set());
+            const focus = checkboxSelection ? list.current?.querySelector<HTMLInputElement>("input") : list.current;
+            if (visible.length) focus?.focus();
+            else list.current?.closest(".project-outline")?.querySelector<HTMLInputElement>("[name=outline-search]")?.focus();
+          }}>Clear selection</button>}
         </div>
-        {componentIssue && canSaveComponent && <div>
-          <p className="muted-note" id={`${id}-component-issue`}>{componentIssue.message}</p>
-          {componentIssue.location && <button type="button" className="button quiet" onClick={() => {
-            if (componentIssue.location) onSource(componentIssue.location, { query, relationships, limit, activeId: active?.item.id ?? "", collapsed, checkboxSelection });
-          }}>Open blocking statement in source</button>}
-        </div>}
-        {onDeleteConnections && relationships && selected.size > 0 && !canDeleteConnections
-          && <p>Choose up to {bulkConnectionLimit} connections with verified source IDs to delete together.</p>}
+        <p role="status" className={selected.size ? "outline-count" : "sr-only"}>{selected.size} selected · {hidden} hidden</p>
         <ul ref={list} data-outline-list role={checkboxSelection ? "list" : relationships ? "listbox" : "tree"}
           aria-label={relationships ? "Relationships" : "Diagram elements"}
           aria-activedescendant={!checkboxSelection && active ? `${id}-${active.item.id}` : undefined}
@@ -247,6 +230,31 @@ export default function V3ProjectOutline({ items, selected, restoredView, onSele
         </ul>
         {!visible.length && <p>{needle ? "No matching elements in this view." : "There are no elements in this view."}</p>}
         {visible.length < rows.length && <button className="button quiet" onClick={() => setLimit(current => current + pageSize)}>Show more</button>}
+        {!!selected.size && <div className="recovery-actions outline-edits" role="group" aria-label="Edit selection">
+          {onConnect && <button type="button" className="button secondary" onClick={onConnect}>Connect from selected node</button>}
+          {onGroup && selectedNodes && <button type="button" className="button secondary" onClick={() => onGroup(hidden)}>Group selected nodes</button>}
+          <button type="button" className="button secondary"
+            onClick={() => setFrameError(onFrame([...selected], true))}>Frame selected elements</button>
+          <button type="button" className="button secondary" onClick={() => onBulkText(hidden)}>Change selected text color</button>
+          {onDesign && <button type="button" className="button secondary"
+            onClick={() => onDesign(hidden)}>Explore designs for selection</button>}
+          {onResetDesign && <button type="button" className="button secondary" onClick={() => onResetDesign(hidden)}>Reset selected styles</button>}
+          {onStory && canCreateScene && <button type="button" className="button secondary" onClick={() => onStory(hidden)}>Create scene from selection</button>}
+          <button type="button" className="button secondary" disabled={!canSaveComponent || !!componentIssue}
+            aria-describedby={componentIssue && canSaveComponent ? `${id}-component-issue` : undefined}
+            title={canSaveComponent ? undefined : "Select one to 100 nodes or groups"}
+            onClick={() => onSaveComponent(hidden)}>Save as component</button>
+          {onDeleteConnections && relationships && <button type="button" className="button secondary" disabled={!canDeleteConnections}
+            onClick={() => onDeleteConnections(hidden)}>Delete selected connections</button>}
+        </div>}
+        {componentIssue && canSaveComponent && <div>
+          <p className="muted-note" id={`${id}-component-issue`}>{componentIssue.message}</p>
+          {componentIssue.location && <button type="button" className="button quiet" onClick={() => {
+            if (componentIssue.location) onSource(componentIssue.location, { query, relationships, limit, activeId: active?.item.id ?? "", collapsed, checkboxSelection });
+          }}>Open blocking statement in source</button>}
+        </div>}
+        {onDeleteConnections && relationships && selected.size > 0 && !canDeleteConnections
+          && <p>Choose up to {bulkConnectionLimit} connections with verified source IDs to delete together.</p>}
         {active && <div className="recovery-actions">
           <button type="button" className="button quiet" onClick={() => select(active.item.id, true)}>
             {selected.has(active.item.id) ? "Deselect current element" : "Select current element"}

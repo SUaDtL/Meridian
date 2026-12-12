@@ -1,11 +1,11 @@
 import { useMemo, useState, type CSSProperties } from "react";
-import { ArrowRight, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import type { DiagramTemplate } from "../types";
 import { TEMPLATES } from "../lib/templates";
 import { getTheme } from "../lib/themes";
 import Modal from "./Modal";
 
-const thumbnails = import.meta.glob<string>("../assets/examples/*.webp", { eager: true, query: "?inline", import: "default" });
+const thumbnails = import.meta.glob<string>("../assets/examples/*.webp", { eager: true, query: "?url", import: "default" });
 
 export default function ExampleGallery({
   onChoose,
@@ -29,20 +29,16 @@ export default function ExampleGallery({
   );
   return (
     <Modal
-      title="Find your starting point."
-      eyebrow="EXAMPLE COLLECTION"
+      title="Examples"
       wide
       onClose={onClose}
       initialFocus="input"
     >
-      <p className="modal-intro">
-        Every example opens as a new project. Your existing work stays saved.
-      </p>
       <label className="search-field">
         <Search size={16} />
         <input
           aria-label="Search examples"
-          placeholder="Search examples, diagram types, or ideas…"
+          placeholder="Search examples"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
@@ -74,22 +70,17 @@ export default function ExampleGallery({
           >
             <div className="example-art" aria-hidden="true">
               <img src={thumbnails[`../assets/examples/${template.id}.webp`]} alt="" width={540} height={240} loading="lazy" />
-              <span>{template.category}</span>
             </div>
             <div className="example-copy">
               <h3>{template.title}</h3>
               <p>{template.description}</p>
-              <span>
-                Use this example
-                <ArrowRight size={14} />
-              </span>
             </div>
           </button>
         ))}
       </div>
       {!matches.length && (
         <p className="empty-search">
-          No examples found. Try a different search or category.
+          No matching examples.
         </p>
       )}
     </Modal>

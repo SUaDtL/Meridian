@@ -1,3 +1,4 @@
+import { renderedSourceLines } from './helpers';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -29,8 +30,19 @@ test('keeps an invalid source draft, previews binding-preserving changes, and re
   await open();
   const editor = page.getByRole('dialog', { name: 'Edit Mermaid source' });
   const input = editor.getByRole('textbox', { name: 'Mermaid source' });
+  // A generic contenteditable fill can append to CodeMirror during a rapid
+  // replacement. Check the exact small draft before testing its diagnostic.
+  async function replaceDraft(text: string) {
+    await input.press('ControlOrMeta+A');
+    await page.keyboard.insertText(text);
+    // CodeMirror renders the leading BOM as a labelled special character.
+    if (text.startsWith('\uFEFF')) {
+      await expect(input.locator('.cm-specialChar')).toHaveAccessibleName(/zero width no-break space/);
+    }
+    await expect.poll(() => renderedSourceLines(input)).toEqual(text.replace(/^\uFEFF/, '•').split('\n'));
+  }
   const invalid = 'flowchart LR\n A["unclosed';
-  await input.fill(invalid);
+  await replaceDraft(invalid);
   await editor.getByRole('button', { name: 'Preview source' }).click();
   await expect(editor.getByRole('alert')).toContainText('Mermaid syntax · Line 2');
   const detail = editor.getByText('Mermaid parser details', { exact: true });
@@ -39,22 +51,23 @@ test('keeps an invalid source draft, previews binding-preserving changes, and re
   await editor.getByRole('button', { name: 'Go to line 2' }).click();
   await expect(input).toBeFocused();
   expect(await input.evaluate(() => window.getSelection()?.toString())).toBe(' A["unclosed');
-  await expect(editor.getByRole('button', { name: 'Apply source' })).toBeDisabled();
-  await editor.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(editor.getByRole('button', { name: 'Apply source' })).toHaveCount(0);
+  await editor.getByRole('button', { name: 'Close dialog', exact: true }).click();
   expect(await download(page, live)).toEqual(original);
   await open();
   await expect.poll(() => input.innerText()).toBe(invalid);
-  await input.fill('flowchart LR\n A@{ img: "https://example.invalid/shape.png" }\n');
+  await replaceDraft('flowchart LR\n A@{ img: "https://example.invalid/shape.png" }\n');
   await editor.getByRole('button', { name: 'Preview source' }).click();
   await expect(editor.getByRole('alert')).toContainText('Resource restriction');
-  await expect(editor.getByRole('button', { name: 'Apply source' })).toBeDisabled();
-  await input.fill('sequenceDiagram\n Alice->>Bob: Hello\n');
+  await expect(editor.getByRole('button', { name: 'Apply source' })).toHaveCount(0);
+  await replaceDraft('sequenceDiagram\n Alice->>Bob: Hello\n');
   await editor.getByRole('button', { name: 'Preview source' }).click();
   await expect(editor.getByRole('alert')).toContainText('Reviewed editing limitation');
   await expect(editor.getByRole('alert')).toContainText('Mermaid rendered this diagram.');
   const revised = source.replace('A[First]', 'A[Gateway]') + '  C[Archive]\r\n  B second@--> C\r\n';
-  await input.fill(revised.replace(/\r\n/g, '\n'));
+  await replaceDraft(revised.replace(/\r\n/g, '\n'));
   await editor.getByRole('button', { name: 'Preview source' }).click();
+  await editor.getByText('Element matching', { exact: true }).click();
   await expect(editor.getByRole('region', { name: 'Proposed source edit' })).toContainText('3 existing bindings preserved · 2 new bindings');
   await page.screenshot({ path: info.outputPath('v3-source-preview-desktop.png') });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -67,11 +80,11 @@ test('keeps an invalid source draft, previews binding-preserving changes, and re
   expect(accepted.design).toEqual(original.design);
   await live.getByRole('navigation', { name: 'Workspace panels' }).getByRole('button', { name: 'Build', exact: true }).click();
   await open();
-  await input.fill('flowchart LR\nA[Gateway]\n');
+  await replaceDraft('flowchart LR\nA[Gateway]\n');
   await editor.getByRole('button', { name: 'Preview source' }).click();
   await expect(editor.getByRole('alert')).toContainText('would lose an existing diagram binding');
   await editor.getByRole('button', { name: 'Discard draft' }).click();
-  await editor.getByRole('button', { name: 'Close', exact: true }).click();
+  await editor.getByRole('button', { name: 'Close dialog', exact: true }).click();
   await live.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(live.getByText('Saved in this browser.')).toBeVisible();
   const restored = await download(page, live);
@@ -158,6 +171,7 @@ test('offers proven endpoint completion and keeps draft history separate from ac
   await input.press('Control+y');
   await expect(input).toContainText('alpha ready@--> beta');
   await editor.getByRole('button', { name: 'Preview source' }).click();
+  await editor.getByText('Element matching', { exact: true }).click();
   await expect(editor.getByRole('region', { name: 'Proposed source edit' })).toContainText('2 existing bindings preserved · 1 new binding');
   await editor.getByRole('button', { name: 'Apply source' }).click();
   expect((await download(page, live)).source).toBe(source + '  alpha ready@--> beta');
@@ -191,7 +205,7 @@ test('downloads and restores an over-limit annotation source draft with its exac
   await input.fill(revised.replace(/\r\n/g, '\n'));
   await editor.getByRole('button', { name: 'Preview source' }).click();
   await expect(editor.getByRole('alert')).toContainText('retained annotation limits');
-  await expect(editor.getByRole('button', { name: 'Apply source' })).toBeDisabled();
+  await expect(editor.getByRole('button', { name: 'Apply source' })).toHaveCount(0);
   const save = editor.getByRole('button', { name: 'Download source recovery file' });
   await expect(save).toBeVisible();
   await page.screenshot({ path: info.outputPath('source-recovery-desktop.png') });
@@ -206,7 +220,7 @@ test('downloads and restores an over-limit annotation source draft with its exac
     schema: 'meridian-recovery/v1', acceptedProject: original, sourceDraft: revised,
     reason: 'annotation-limit', baseStateDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
   });
-  await editor.getByRole('button', { name: 'Close', exact: true }).click();
+  await editor.getByRole('button', { name: 'Close dialog', exact: true }).click();
   expect(await download(page, live)).toEqual(original);
 
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -224,8 +238,8 @@ test('downloads and restores an over-limit annotation source draft with its exac
   await expect(editor.getByRole('status')).toContainText('Source draft restored');
   await expect(input).toContainText('A[First]');
   await expect(input).not.toContainText('B[Second]');
-  await expect(editor.getByRole('button', { name: 'Apply source' })).toBeDisabled();
-  await editor.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(editor.getByRole('button', { name: 'Apply source' })).toHaveCount(0);
+  await editor.getByRole('button', { name: 'Close dialog', exact: true }).click();
   expect(await download(page, reopened)).toEqual(original);
 
   await reopened.getByRole('button', { name: 'Review unresolved annotations' }).click();
@@ -298,7 +312,7 @@ test('undoes a structural edit from reviewed source and keeps caret and Outline 
   await input.press('Space');
   await expect(history.getByRole('button', { name: 'Undo project edit' })).toBeDisabled();
   await editor.getByRole('button', { name: 'Discard draft' }).click();
-  await editor.getByRole('button', { name: 'Close', exact: true }).click();
+  await editor.getByRole('button', { name: 'Close dialog', exact: true }).click();
   const restored = await download(page, live);
   expect(restored).toEqual({ ...accepted, revision: edited.revision + 1, updatedAt: restored.updatedAt });
   await openOutline.click();
@@ -336,16 +350,16 @@ test('refuses a stale diagnostic fix and applies a refreshed bracket only to the
   await expect(repair.getByText('Preview the current source to refresh this fix.')).toBeVisible();
   await fix.click();
   await expect(editor.getByRole('status')).toContainText('The draft changed after this fix was reviewed.');
-  expect((await input.locator('.cm-line').allTextContents()).join('\n')).toBe(refreshedDraft);
-  await expect(editor.getByRole('button', { name: 'Apply source' })).toBeDisabled();
+  expect((await renderedSourceLines(input)).join('\n')).toBe(refreshedDraft);
+  await expect(editor.getByRole('button', { name: 'Apply source' })).toHaveCount(0);
 
   await preview.click();
   await expect(repair.getByText('A[Updated]', { exact: true })).toBeVisible();
   await fix.click();
   await expect(repair).toHaveCount(0);
   await expect(input).toBeFocused();
-  expect((await input.locator('.cm-line').allTextContents()).join('\n')).toBe(refreshedDraft + ']');
-  await expect(editor.getByRole('button', { name: 'Apply source' })).toBeDisabled();
+  expect((await renderedSourceLines(input)).join('\n')).toBe(refreshedDraft + ']');
+  await expect(editor.getByRole('button', { name: 'Apply source' })).toHaveCount(0);
   await preview.click();
   await editor.getByRole('button', { name: 'Apply source' }).click();
   await expect(live.getByText('Saved in this browser.')).toBeVisible();
@@ -410,13 +424,27 @@ test('keeps failed candidates unapplied and lets an accepted drawing recover aft
   await preview.click();
   await expect(review.getByRole('alert')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-candidate-fault', 'used');
-  await expect(apply).toBeDisabled();
-  await review.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(apply).toHaveCount(0);
+  await review.getByRole('button', { name: 'Close dialog', exact: true }).click();
   expect(await download(page, live)).toEqual(original);
   await expect(undo).toBeDisabled();
 
   await edit.click();
   await expect(input).toContainText('A[Updated]');
+  // Parsing can succeed and the browser can still fail to paint the proposal.
+  await page.evaluate(() => window.dispatchEvent(new Event('test-accepted-image-failure')));
+  await preview.click();
+  await expect(review.getByRole('alert')).toContainText('The proposed diagram could not be displayed.');
+  await expect(page.locator('html')).toHaveAttribute('data-drawing-fault', 'used');
+  await expect(apply).toHaveCount(0);
+  await expect(preview).toBeEnabled();
+  await expect.poll(() => renderedSourceLines(input)).toEqual(revised.split('\n'));
+  await review.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  expect(await download(page, live)).toEqual(original);
+  await expect(undo).toBeDisabled();
+  await page.evaluate(() => { delete document.documentElement.dataset.drawingFault; });
+  await edit.click();
+  await expect.poll(() => renderedSourceLines(input)).toEqual(revised.split('\n'));
   await preview.click();
   await expect(apply).toBeEnabled();
   await page.evaluate(() => window.dispatchEvent(new Event('test-accepted-image-failure')));
@@ -547,7 +575,7 @@ for (const mode of ['hosted', 'standalone'] as const) {
     context.on('request', request => {
       if (isRemote(request.url())) network.push(request.url());
     });
-    await context.route(isRemote, route => route.abort('blockedbyclient'));
+    await context.route(url => isRemote(url.href), route => route.abort('blockedbyclient'));
     if (mode === 'standalone') await context.setOffline(true);
     await page.addInitScript(() => {
       const nativePost = Worker.prototype.postMessage;
@@ -558,7 +586,7 @@ for (const mode of ['hosted', 'standalone'] as const) {
           if (!stalled) { stalled = this; return; }
           if (this !== stalled) document.documentElement.dataset.freshSourceWorker = 'true';
         }
-        return nativePost.apply(this, args);
+        return Reflect.apply(nativePost, this, args);
       };
       Worker.prototype.terminate = function () {
         if (this === stalled) document.documentElement.dataset.stalledSourceWorkerStopped = 'true';
@@ -578,7 +606,7 @@ for (const mode of ['hosted', 'standalone'] as const) {
     await expect(page.locator('html')).toHaveAttribute('data-stalled-source-worker-stopped', 'true');
     await expect(steps).toHaveValue('Start\nFinish');
     await retry.click();
-    await expect(wizard.getByText('2 steps · 1 connections · New project')).toBeVisible();
+    await expect(wizard.getByText('2 steps · 1 connection · New project')).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-fresh-source-worker', 'true');
     await wizard.getByRole('button', { name: 'Preview process' }).click();
     await wizard.getByRole('button', { name: 'Create process' }).click();
@@ -596,7 +624,7 @@ for (const mode of ['hosted', 'standalone'] as const) {
       // Select All command before pasting a replacement, as a user would.
       await input.press('ControlOrMeta+a');
       await page.keyboard.insertText(text);
-      await expect.poll(() => input.locator('.cm-line').allTextContents()).toEqual(text.split('\n'));
+      await expect.poll(() => renderedSourceLines(input)).toEqual(text.split('\n'));
     };
     for (const [draft, diagnostic] of [
       ['flowchart LR\n A["unclosed', 'Mermaid syntax'],
@@ -607,13 +635,13 @@ for (const mode of ['hosted', 'standalone'] as const) {
       await replaceDraft(draft);
       await preview.click();
       await expect(editor.getByRole('alert')).toContainText(diagnostic);
-      await expect(apply).toBeDisabled();
+      await expect(apply).toHaveCount(0);
       await expect.poll(() => input.innerText()).toBe(draft);
     }
     await replaceDraft(original.source + '\n  review_recovered[Recovered]');
     await preview.click();
     await expect(apply).toBeEnabled();
-    await editor.getByRole('button', { name: 'Close', exact: true }).click();
+    await editor.getByRole('button', { name: 'Close dialog', exact: true }).click();
     expect(await download(page, live)).toEqual(original);
     await expect(live.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
     expect(network).toEqual([]);

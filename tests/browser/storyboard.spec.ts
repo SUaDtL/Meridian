@@ -264,3 +264,23 @@ test('wide heading text wraps within its actual SVG frame', async ({ page }) => 
   expect(geometry.length).toBeGreaterThan(3);
   expect(geometry.every(box => box.left >= doc.settings.padding - 1 && box.right <= box.limit + 1)).toBe(true);
 });
+
+test('heading lines preserve emoji and combining characters on the canvas and in downloaded SVG', async ({ page }) => {
+  const doc = createDocument();
+  doc.source = SOURCE;
+  doc.title = '💡'.repeat(60);
+  doc.subtitle = 'e\u0301👍🏽'.repeat(38);
+  await importProject(page, doc);
+  const lines = await page.locator(`${FRAME} [data-frame-label]`).allTextContents();
+  expect(lines.length).toBeGreaterThan(2);
+  expect(lines.join('')).toBe(doc.title + doc.subtitle);
+  for (const line of lines) expect(line).toMatch(/^(?:💡|e\u0301|👍🏽)+$/u);
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: /^SVG / }).click();
+  const pending = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download SVG', exact: true }).click();
+  const svg = (await bytes(await pending)).toString('utf8');
+  expect(await page.evaluate(svg => Array.from(new DOMParser().parseFromString(svg, 'image/svg+xml')
+    .querySelectorAll('[data-frame-label]'), node => node.textContent), svg)).toEqual(lines);
+});

@@ -67,6 +67,7 @@ test('keeps duplicate systems distinct, resumes explicit directions, and creates
   await dialog.getByRole('button', { name: 'Create systems project' }).click();
   await page.getByRole('button', { name: 'Authoring tools', exact: true }).click();
   const live = page.getByRole('dialog', { name: 'Reviewed system map' });
+  await live.getByRole('button', { name: 'Canvas', exact: true }).click();
   await expect(live.getByRole('img', { name: 'Diagram preview for Reviewed system map' })).toBeVisible();
   const project = await downloadProject(page, live);
   expect(project.source).toBe('flowchart LR\n  m_n1("Service")\n  m_n2["Service"]\n  m_n1 m_e1@<-->|"Shares data"| m_n2\n  m_n2 m_e2@--- m_n1\n');
