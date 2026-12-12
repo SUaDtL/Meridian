@@ -43,7 +43,8 @@ function Disclosure({ file }: { file: ReviewedFile }) {
 }
 
 function App() {
-  const [file, setFile] = useState<ReviewedFile>();
+  const [selection, setSelection] = useState<{ name: string; data: ReviewedFile }>();
+  const file = selection?.data;
   const [session, setSession] = useState<Session | null>();
   const [work, setWork] = useState<'file' | 'generate' | 'status' | 'session' | 'logout' | null>('session');
   const [acknowledged, setAcknowledged] = useState(false);
@@ -52,13 +53,29 @@ function App() {
   const [error, setError] = useState('');
   const cancellation = useRef<AbortController | null>(null);
 
+  function endSession(reason: 'logout' | 'expired') {
+    setSession(null);
+    setSelection(undefined);
+    setAcknowledged(false);
+    setAttempted(false);
+    setOutcome(undefined);
+    if (reason === 'expired' && file) {
+      setError('Session ended. After signing in, reopen the same request and check its status before trying again.');
+    }
+  }
+
   async function refreshSession() {
     setWork('session');
     setError('');
     setAcknowledged(false);
-    try { setSession(await readSession()); }
-    catch { setSession(undefined); setError('The companion session is unavailable. Try refreshing the session.'); }
-    finally { setWork(null); }
+    try {
+      const current = await readSession();
+      if (current === null) endSession('expired');
+      else setSession(current);
+    } catch {
+      setSession(undefined);
+      setError('The companion session is unavailable. Try refreshing the session.');
+    } finally { setWork(null); }
   }
 
   useEffect(() => { void refreshSession(); }, []);
@@ -66,12 +83,12 @@ function App() {
   async function selectFile(selected?: File) {
     if (!selected) return;
     setWork('file');
-    setFile(undefined);
+    setSelection(undefined);
     setAcknowledged(false);
     setAttempted(false);
     setOutcome(undefined);
     setError('');
-    try { setFile(await readFile(selected)); }
+    try { setSelection({ name: selected.name, data: await readFile(selected) }); }
     catch { setError('Choose a valid Meridian assistant request file of 128 KiB or less.'); }
     finally { setWork(null); }
   }
@@ -91,11 +108,8 @@ function App() {
       const result = mode === 'generate'
         ? await requestProposal(session, file, controller.signal)
         : await checkStatus(file, controller.signal);
-      if (result.signedOut) {
-        setSession(null);
-        setAcknowledged(false);
-      }
-      setOutcome(result);
+      if (result.signedOut) endSession('expired');
+      else setOutcome(result);
     } catch {
       setError(mode === 'generate'
         ? 'The browser did not receive a verified result. Generation may have started and incurred a charge. Check status before considering a new request.'
@@ -113,11 +127,7 @@ function App() {
     setError('');
     try {
       await signOut(session);
-      setSession(null);
-      setFile(undefined);
-      setAttempted(false);
-      setAcknowledged(false);
-      setOutcome(undefined);
+      endSession('logout');
     } catch { setError('The companion could not end this session.'); }
     finally { setWork(null); }
   }
@@ -129,39 +139,51 @@ function App() {
       <h1>Meridian Assistant</h1>
       {session && <button type="button" disabled={!!work} onClick={() => void logout()}>Sign out</button>}
     </header>
-    <p>Open a request exported from Meridian. Generate a proposal, then download and review it in Meridian before applying.</p>
-    <section aria-labelledby="request-heading">
-      <h2 id="request-heading">Request file</h2>
-      <label htmlFor="request">Choose a Meridian request</label>
-      <input id="request" type="file" accept=".json,application/json" disabled={!!work} onChange={event => {
-        const selected = event.currentTarget.files?.[0];
-        event.currentTarget.value = '';
-        void selectFile(selected);
-      }} />
-      <p>Opening the file keeps its contents in this tab until you choose Generate proposal.</p>
+    <section aria-label="Request file">
+      <div className="request-row">
+        <label className="file-picker">
+          Choose a Meridian request
+          <input type="file" accept=".json,application/json" aria-describedby="file-privacy" disabled={!!work} onChange={event => {
+            const selected = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            void selectFile(selected);
+          }} />
+        </label>
+        {selection && <bdi>{selection.name}</bdi>}
+      </div>
+      <p className="privacy" id="file-privacy">
+        {file ? 'Check status uses the request ID. ' : 'Open a request exported from Meridian. '}
+        The contents stay in this tab until you choose Generate proposal.
+      </p>
     </section>
     {file && <Disclosure file={file} />}
-    <section aria-labelledby="generate-heading">
-      <h2 id="generate-heading">Generate or recover a proposal</h2>
+    <section aria-label="Proposal">
       {session === null && <p><a href="/auth/login">Sign in to the companion</a> to continue.</p>}
-      {session !== null && work !== 'session' &&
-        <button type="button" disabled={!!work} onClick={() => void refreshSession()}>Refresh session</button>}
-      {session && <p>{session.model} · Available today {usd(session.remaining)} USD</p>}
+      {session !== null && <div className="session-row">
+        {session && <div className="session-budget">
+          <span>{session.model}</span>
+          <span>Available today <span className="amount">{usd(session.remaining)} USD</span></span>
+        </div>}
+        {work !== 'session' && <button type="button" disabled={!!work} onClick={() => void refreshSession()}>Refresh session</button>}
+      </div>}
       {session && !available && <p>Generation is currently unavailable for this session.</p>}
-      {session?.policy && file && <label className="acknowledgment">
+      {session?.policy && file && !outcome?.proposal && <label className="acknowledgment">
         <input type="checkbox" checked={acknowledged} disabled={!available || !!work || attempted}
           onChange={event => setAcknowledged(event.currentTarget.checked)} />
-        <span>I authorize sending the reviewed request to this companion and its model provider, with a maximum charge of {usd(session.policy.maximum)} USD.</span>
+        <span>I authorize sending the reviewed request to this companion and its model provider, with a maximum charge of <span className="amount">{usd(session.policy.maximum)} USD</span>.</span>
       </label>}
-      <div className="actions">
-        <button className="primary" type="button" disabled={!file || !available || !acknowledged || attempted || !!work}
+      {file && session && !outcome?.proposal && <div className="actions">
+        <button className="primary" type="button" disabled={!available || !acknowledged || attempted || !!work}
           onClick={() => void run('generate')}>Generate proposal</button>
-        <button type="button" disabled={!file || !session || !!work} onClick={() => void run('status')}>Check status</button>
+        <button type="button" disabled={!!work} onClick={() => void run('status')}>Check status</button>
         {work === 'generate' && <button type="button" onClick={() => cancellation.current?.abort()}>Stop waiting</button>}
-        {outcome?.proposal && <button type="button" onClick={() => {
+      </div>}
+      {outcome?.proposal && <div className="actions">
+        <button className="primary" type="button" onClick={() => {
           downloadBlob(new Blob([outcome.proposal!], { type: 'application/json' }), 'meridian-proposal.json');
-        }}>Download proposal</button>}
-      </div>
+        }}>Download proposal</button>
+        <span>Review the proposal in Meridian before applying it.</span>
+      </div>}
       <div role="status">
         {work === 'session' && 'Checking companion session…'}
         {work === 'file' && 'Checking request file…'}
