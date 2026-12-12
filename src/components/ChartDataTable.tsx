@@ -75,7 +75,8 @@ function Table({ data }: { data: ReadableTable }) {
               if (event.target.checked) next.delete(index);
               else next.add(index);
               setHidden(next);
-            }} /> {heading}
+            }} />
+          <span>{heading}</span>
         </label>)}
       </fieldset>
     </details>

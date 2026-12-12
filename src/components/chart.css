@@ -22,7 +22,7 @@
 .chart-input > label > :is(textarea, select, input) { width: 100%; font-size: 14px; }
 .chart-input > label > select { min-height: 44px; }
 .chart-input .dialog-actions { grid-column: 1 / -1; margin-top: 0; padding-top: 0; border: 0; }
-.chart-import { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.chart-import { display: grid; gap: .4rem; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
 .chart-mapping-controls .check-label { margin-block: 2px; min-height: 32px; }
 .chart-scale { margin: 0; min-width: 0; padding: 0; border: none; }
 .chart-scale .chart-map { margin-top: 6px; }
@@ -113,7 +113,6 @@
 .chart-option input[type="checkbox"] { width: auto; }
 .chart-data-panel { margin-top: 1rem; }
 .chart-table-columns summary { width: fit-content; padding-block: 8px; }
-.chart-data-panel label, .chart-import { display: grid; gap: .4rem; }
 .chart-data-views { display: flex; flex-wrap: wrap; gap: .5rem; }
 .chart-data-views button { min-height: 44px; }
 .chart-data-views [aria-pressed="true"] { text-decoration: underline; text-underline-offset: .3em; }
@@ -125,16 +124,20 @@
   text-align: left;
   vertical-align: top;
 }
+.chart-table-scroll thead th { max-width: 24rem; overflow-wrap: break-word; }
 .chart-table-scroll tbody th { font-weight: inherit; }
 .chart-table-scroll tbody :is(th, td) { min-width: 5rem; max-width: 24rem; overflow-wrap: anywhere; }
 .chart-table-scroll :focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 
 .chart-table-columns fieldset {
   border: 0;
+  min-width: 0;
   padding: .4rem 0;
 }
+.chart-table-columns .check-label { min-height: 40px; margin: 0; overflow-wrap: anywhere; }
 .chart-data-panel .chart-table-columns input {
-  width: auto;
+  flex: none;
+  width: 16px;
   min-height: auto;
 }
 .chart-data-panel tr:focus-visible {
