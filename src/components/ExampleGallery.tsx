@@ -5,7 +5,7 @@ import { TEMPLATES } from "../lib/templates";
 import { getTheme } from "../lib/themes";
 import Modal from "./Modal";
 
-const thumbnails = import.meta.glob<string>("../assets/examples/*.webp", { eager: true, query: "?url", import: "default" });
+const thumbnails = import.meta.glob<string>("../assets/examples/*.png", { eager: true, query: "?url", import: "default" });
 
 export default function ExampleGallery({
   onChoose,
@@ -69,7 +69,7 @@ export default function ExampleGallery({
             }
           >
             <div className="example-art" aria-hidden="true">
-              <img src={thumbnails[`../assets/examples/${template.id}.webp`]} alt="" width={540} height={240} loading="lazy" />
+              <img src={thumbnails[`../assets/examples/${template.id}.png`]} alt="" width={540} height={240} loading="lazy" />
             </div>
             <div className="example-copy">
               <h3>{template.title}</h3>

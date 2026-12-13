@@ -80,7 +80,16 @@ if receipt.get("format") == "split-v1" and not args.standalone:
     entries = receipt.get("assets", [])
     indexed = {entry["path"]: entry for entry in entries}
     assert len(indexed) == len(entries), "Receipt contains duplicate asset paths"
-    assert set(indexed) == {path.relative_to(PUBLIC).as_posix() for path in PUBLIC.rglob("*") if path.is_file() and path.name != "build.json"}, "Receipt must inventory every deployed file"
+    # Keep split releases compatible with static hosts that verify every asset
+    # against a fixed list of public paths and file types before publication.
+    asset_path = re.compile(
+        r"(?:index\.html|favicon\.svg|THIRD-PARTY-NOTICES\.txt|\.nojekyll|"
+        r"assets/[A-Za-z0-9_.-]+\.(?:js|css|svg|png|woff2))"
+    )
+    unsupported = sorted(name for name in indexed if not asset_path.fullmatch(name))
+    assert not unsupported, "Unsupported publication asset paths: " + ", ".join(unsupported)
+    published = {path.relative_to(PUBLIC).as_posix() for path in PUBLIC.rglob("*") if path.is_file() and path != receipt_path}
+    assert set(indexed) == published, "Receipt must inventory every deployed file"
     for name, entry in indexed.items():
         path = PUBLIC / name
         assert path.resolve().is_relative_to(PUBLIC.resolve()), "Asset escaped its deployment directory"

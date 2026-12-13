@@ -1,6 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { TEMPLATES } from '../../src/lib/templates';
 import { DRAWING, openExample, ready } from './helpers';
 
 interface Work { layouts: number; decorations: number; svgParses: number; }
@@ -162,15 +163,28 @@ test('portable application still opens and renders without a server or runtime n
 
 test('Home loads local example artwork only for an empty workspace, and embeds it in the portable file', async ({ page }) => {
   const previews = page.locator('.home-previews img');
-  const checkImages = async () => {
-    await expect(previews).toHaveCount(4);
-    await expect.poll(() => previews.evaluateAll(images => images.every(image =>
-      image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0))).toBe(true);
+  const checkImages = async (portable: boolean) => {
+    const check = async (images: Locator, count: number) => {
+      await expect(images).toHaveCount(count);
+      await images.last().scrollIntoViewIfNeeded();
+      await expect.poll(() => images.evaluateAll(items => items.every(image =>
+        image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0))).toBe(true);
+      const urls = await images.evaluateAll(items => items.map(image => (image as HTMLImageElement).src));
+      expect(new Set(urls).size).toBe(count);
+      expect(urls.every(url => portable
+        ? url.startsWith('data:image/png;base64,')
+        : url.startsWith(new URL('/', page.url()).href) && url.endsWith('.png'))).toBe(true);
+      return urls;
+    };
+    const home = await check(previews, 4);
+    await page.getByRole('button', { name: 'Browse examples', exact: true }).click();
+    const gallery = await check(page.locator('.example-card img'), TEMPLATES.length);
+    expect(home.every(url => gallery.includes(url))).toBe(true);
+    await page.getByRole('button', { name: 'Close dialog' }).click();
+    return gallery;
   };
   await page.goto('/');
-  await checkImages();
-  const urls = await previews.evaluateAll(images => images.map(image => (image as HTMLImageElement).src));
-  expect(urls.every(url => url.startsWith(new URL('/', page.url()).href) && url.endsWith('.webp'))).toBe(true);
+  const urls = await checkImages(false);
   await page.locator('.home-previews button').first().click();
   await ready(page);
   await page.getByRole('button', { name: 'Home', exact: true }).click();
@@ -182,7 +196,5 @@ test('Home loads local example artwork only for an empty workspace, and embeds i
 
   await page.context().setOffline(true);
   await page.goto(pathToFileURL(resolve('standalone/Meridian.html')).href);
-  await checkImages();
-  expect(await previews.evaluateAll(images => images.every(image =>
-    (image as HTMLImageElement).src.startsWith('data:image/webp')))).toBe(true);
+  await checkImages(true);
 });

@@ -13,7 +13,7 @@ import ProjectThumbnail from "./ProjectThumbnail";
 const singleColumnQuery = "(max-width: 800px)";
 
 const examples = import.meta.glob<string>(
-  "../assets/examples/{edge-to-cloud,request-lifecycle,system-map,delivery-roadmap}.webp",
+  "../assets/examples/{edge-to-cloud,request-lifecycle,system-map,delivery-roadmap}.png",
   { eager: true, query: "?url", import: "default" },
 );
 
@@ -144,7 +144,7 @@ export default function Home({
             <h2>Examples</h2>
             <div className="home-previews">
               {TEMPLATES.map(template => {
-                const thumbnail = examples[`../assets/examples/${template.id}.webp`];
+                const thumbnail = examples[`../assets/examples/${template.id}.png`];
                 return thumbnail && (
                   <button key={template.id} onClick={() => onChoose(template)} title={template.description}>
                     <img src={thumbnail} width={540} height={240} alt="" style={{ background: getTheme(template.theme).canvas }} />
